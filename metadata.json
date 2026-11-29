@@ -1,0 +1,6 @@
+{
+  "name": "Yemen Developers Community — ملتقى مبرمجي اليمن",
+  "description": "منصة مجتمعية تقنية احترافية تجمع المبرمجين ومهندسي البرمجيات وطلاب تقنية المعلومات والمهتمين بالذكاء الاصطناعي في اليمن والمهجر.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

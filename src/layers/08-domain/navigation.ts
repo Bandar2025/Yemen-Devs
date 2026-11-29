@@ -1,0 +1,25 @@
+export type TextDirection = 'rtl' | 'ltr';
+export type ThemeMode = 'light' | 'dark';
+export type DataOrigin = 'demo-seed' | 'local-session';
+
+export type RouteId =
+  | 'home'
+  | 'discussions'
+  | 'qa'
+  | 'projects'
+  | 'tools'
+  | 'ai-updates'
+  | 'groups'
+  | 'learning'
+  | 'members'
+  | 'profile';
+
+export interface RouteMeta {
+  readonly id: RouteId;
+  readonly path: string;
+  readonly labelAr: string;
+  readonly labelEn: string;
+  readonly descriptionAr: string;
+  readonly descriptionEn: string;
+  readonly primaryMobileTab?: boolean;
+}

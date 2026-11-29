@@ -1,0 +1,151 @@
+import React, { useMemo, useState } from 'react';
+import { ExternalLink, Star, Users } from 'lucide-react';
+import { useCommunityState } from '../../04-ui-state';
+import { Card, EmptyState, SegmentedTabs } from '../../03-design-system';
+import type { ProjectMaturity, RouteId } from '../../08-domain';
+
+export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void }> = ({
+  onNavigate,
+}) => {
+  const { isRtl, useCases, projects, membersById, globalSearch, inspectMemberProfile } =
+    useCommunityState();
+
+  const [maturity, setMaturity] = useState<ProjectMaturity | 'all'>('all');
+  const [stackFilter, setStackFilter] = useState('all');
+
+  const availableStacks = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of projects) {
+      for (const s of p.stack) set.add(s);
+    }
+    return ['all', ...Array.from(set)];
+  }, [projects]);
+
+  const filteredProjects = useMemo(
+    () => useCases.filterProjects(projects, maturity, stackFilter, globalSearch),
+    [useCases, projects, maturity, stackFilter, globalSearch],
+  );
+
+  const maturityLabel = (m: ProjectMaturity) => {
+    if (m === 'open-source') return isRtl ? 'مفتوح المصدر' : 'Open Source';
+    if (m === 'prototype') return isRtl ? 'نموذج أولي' : 'Prototype';
+    return isRtl ? 'قيد التطوير النشط' : 'Active Dev';
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
+          {isRtl ? 'معرض المشاريع والتطبيقات اليمنية' : 'Yemeni Developer Projects Showcase'}
+        </h2>
+        <p className="mt-1 text-sm text-[var(--ydc-text-secondary)]">
+          {isRtl
+            ? 'استعرض المشاريع البرمجية والأدوات المحلية، وتعرّف على احتياجات المساهمة والتقنيات المستخدمة.'
+            : 'Explore open-source software and community prototypes with contributor needs.'}
+        </p>
+      </div>
+
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <SegmentedTabs<ProjectMaturity | 'all'>
+          ariaLabel={isRtl ? 'حالة نضج المشروع' : 'Project maturity filter'}
+          value={maturity}
+          onChange={setMaturity}
+          options={[
+            { id: 'all', label: isRtl ? 'جميع المشاريع' : 'All' },
+            { id: 'open-source', label: isRtl ? 'مفتوح المصدر' : 'Open Source' },
+            { id: 'prototype', label: isRtl ? 'نموذج أولي' : 'Prototype' },
+            { id: 'active-dev', label: isRtl ? 'قيد التطوير' : 'Active Dev' },
+          ]}
+        />
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {availableStacks.map((stack) => (
+            <button
+              key={stack}
+              type="button"
+              onClick={() => setStackFilter(stack)}
+              className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-mono-tabular border cursor-pointer transition-colors ${
+                stackFilter === stack
+                  ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent'
+                  : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)] hover:text-[var(--ydc-text)]'
+              }`}
+            >
+              {stack === 'all' ? (isRtl ? 'كل التقنيات' : 'All Stacks') : stack}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filteredProjects.length === 0 ? (
+        <EmptyState
+          title={isRtl ? 'لا توجد مشاريع مطابقة' : 'No matching projects'}
+          description={
+            isRtl
+              ? 'جرّب تغيير فلتر التقنية أو حالة المشروع.'
+              : 'Try clearing the stack or maturity filter.'
+          }
+          actionLabel={isRtl ? 'إعادة ضبط الفلاتر' : 'Reset filters'}
+          onAction={() => {
+            setMaturity('all');
+            setStackFilter('all');
+          }}
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredProjects.map((proj) => {
+            const owner = membersById.get(proj.ownerId);
+            return (
+              <Card key={proj.id} as="article" className="flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
+                    <span className="font-medium text-[var(--ydc-accent-text)]">
+                      {maturityLabel(proj.maturity)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 tabular-nums-data">
+                      <Star className="w-3.5 h-3.5" aria-hidden="true" />
+                      {proj.starsCount}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-2 text-base font-bold text-[var(--ydc-text)]">{proj.name}</h3>
+                  <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
+                    {isRtl ? proj.summaryAr : proj.summaryEn}
+                  </p>
+
+                  <p className="mt-3 text-xs font-mono-tabular text-[var(--ydc-text-muted)]">
+                    {proj.stack.join(' · ')}
+                  </p>
+
+                  <div className="mt-3 pt-3 border-t border-[var(--ydc-border)] text-xs text-[var(--ydc-text-secondary)] flex items-start gap-2">
+                    <Users className="w-4 h-4 shrink-0 text-[var(--ydc-text-muted)] mt-0.5" aria-hidden="true" />
+                    <div>
+                      <span className="font-medium text-[var(--ydc-text)]">
+                        {isRtl ? 'مساهمات مطلوبة: ' : 'Contributors needed: '}
+                      </span>
+                      <span>{proj.contributorsNeeded.join(' · ')}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-[var(--ydc-border)] flex items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => owner && inspectMemberProfile(owner.id, onNavigate)}
+                    className="font-medium text-[var(--ydc-text)] hover:underline cursor-pointer"
+                  >
+                    {owner ? (isRtl ? owner.nameAr : owner.nameEn) : 'Demo'}
+                  </button>
+
+                  <span className="inline-flex items-center gap-1 text-[var(--ydc-text-muted)]">
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isRtl ? 'رابط مستودع تجريبي (Demo)' : 'Demo repo URL'}</span>
+                  </span>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
