@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
-import { Card, DemoNoticeBanner, EmptyState, SegmentedTabs } from '../../03-design-system';
+import {
+  AuthorAvatar,
+  Card,
+  DemoNoticeBanner,
+  EmptyState,
+  SegmentedTabs,
+} from '../../03-design-system';
 import type { RouteId } from '../../08-domain';
 import { PostCard } from '../components/PostCard';
 
@@ -64,37 +70,44 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
       />
 
       <Card>
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ydc-text-muted)]">
-              <span className="font-mono-tabular">@{member.handle}</span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                {isRtl ? member.cityAr : member.cityEn}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums-data">
-                {isRtl ? `عضو منذ ${member.joinedYear}` : `Joined ${member.joinedYear}`}
-              </span>
+        <div className="flex flex-col md:flex-row md:items-start justify-between gap-5">
+          <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+            <AuthorAvatar
+              name={isRtl ? member.nameAr : member.nameEn}
+              size="lg"
+              accent
+            />
+            <div className="min-w-0 space-y-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ydc-text-muted)]">
+                <span className="font-mono-tabular">@{member.handle}</span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                  {isRtl ? member.cityAr : member.cityEn}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums-data">
+                  {isRtl ? `عضو منذ ${member.joinedYear}` : `Joined ${member.joinedYear}`}
+                </span>
+              </div>
+
+              <h2 className="text-xl font-bold text-[var(--ydc-text)]">
+                {isRtl ? member.nameAr : member.nameEn}
+              </h2>
+              <p className="text-sm font-medium text-[var(--ydc-accent-text)]">
+                {isRtl ? member.roleTitleAr : member.roleTitleEn}
+              </p>
+              <p className="text-sm text-[var(--ydc-text-secondary)] max-w-2xl leading-relaxed">
+                {isRtl ? member.bioAr : member.bioEn}
+              </p>
+
+              <p className="pt-1 text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
+                {member.skills.join(' · ')}
+              </p>
             </div>
-
-            <h2 className="text-xl font-bold text-[var(--ydc-text)]">
-              {isRtl ? member.nameAr : member.nameEn}
-            </h2>
-            <p className="text-sm font-medium text-[var(--ydc-accent-text)]">
-              {isRtl ? member.roleTitleAr : member.roleTitleEn}
-            </p>
-            <p className="text-sm text-[var(--ydc-text-secondary)] max-w-2xl leading-relaxed">
-              {isRtl ? member.bioAr : member.bioEn}
-            </p>
-
-            <p className="pt-1 text-xs font-mono-tabular text-[var(--ydc-text-muted)]">
-              {member.skills.join(' · ')}
-            </p>
           </div>
 
-          <div className="flex flex-col gap-2 shrink-0">
+          <div className="flex flex-col gap-2 shrink-0 w-full md:w-64">
             <label
               htmlFor="demo-member-switcher"
               className="text-xs font-medium text-[var(--ydc-text-muted)]"
@@ -105,7 +118,7 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
               id="demo-member-switcher"
               value={member.id}
               onChange={(e) => setInspectedMemberId(e.target.value)}
-              className="min-h-[40px] rounded-lg border border-[var(--ydc-border)] bg-[var(--ydc-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ydc-text)]"
+              className="w-full min-h-[42px] rounded-lg border border-[var(--ydc-border)] bg-[var(--ydc-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ydc-text)] focus-visible:outline-none focus-visible:border-[var(--ydc-accent)]"
             >
               {members.map((m) => (
                 <option key={m.id} value={m.id}>

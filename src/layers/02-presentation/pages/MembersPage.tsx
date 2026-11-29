@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
-import { Button, Card, EmptyState, SegmentedTabs } from '../../03-design-system';
+import { AuthorAvatar, Button, Card, EmptyState, SegmentedTabs } from '../../03-design-system';
 import type { MemberAvailability, RouteId } from '../../08-domain';
 
 export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void }> = ({
@@ -61,10 +61,10 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
           <button
             type="button"
             onClick={() => setCityFilter('all')}
-            className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs border cursor-pointer ${
+            className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
               cityFilter === 'all'
                 ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent'
-                : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)]'
+                : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)] hover:text-[var(--ydc-text)]'
             }`}
           >
             {isRtl ? 'كل المدن' : 'All Cities'}
@@ -74,10 +74,10 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
               key={cityKey}
               type="button"
               onClick={() => setCityFilter(cityKey)}
-              className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs border cursor-pointer ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
                 cityFilter === cityKey
                   ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent'
-                  : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)]'
+                  : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)] hover:text-[var(--ydc-text)]'
               }`}
             >
               {cityLabel}
@@ -99,8 +99,8 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredMembers.map((member) => (
-            <Card key={member.id} as="article" className="flex flex-col justify-between gap-4">
-              <div>
+            <Card key={member.id} as="article" interactive className="flex flex-col justify-between gap-4 min-w-0">
+              <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
@@ -111,18 +111,26 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                   </span>
                 </div>
 
-                <h3 className="mt-2 text-base font-bold text-[var(--ydc-text)]">
-                  {isRtl ? member.nameAr : member.nameEn}
-                </h3>
-                <p className="text-xs font-medium text-[var(--ydc-text-secondary)]">
-                  {isRtl ? member.roleTitleAr : member.roleTitleEn}
-                </p>
+                <div className="mt-3 flex items-center gap-3 min-w-0">
+                  <AuthorAvatar
+                    name={isRtl ? member.nameAr : member.nameEn}
+                    size="md"
+                  />
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-[var(--ydc-text)] truncate">
+                      {isRtl ? member.nameAr : member.nameEn}
+                    </h3>
+                    <p className="text-xs font-medium text-[var(--ydc-text-secondary)] truncate">
+                      {isRtl ? member.roleTitleAr : member.roleTitleEn}
+                    </p>
+                  </div>
+                </div>
 
-                <p className="mt-2 text-sm text-[var(--ydc-text-secondary)] line-clamp-3">
+                <p className="mt-3 text-sm text-[var(--ydc-text-secondary)] leading-relaxed line-clamp-3">
                   {isRtl ? member.bioAr : member.bioEn}
                 </p>
 
-                <p className="mt-3 text-xs font-mono-tabular text-[var(--ydc-text-muted)]">
+                <p className="mt-3 text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
                   {member.skills.join(' · ')}
                 </p>
               </div>

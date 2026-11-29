@@ -2,9 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, HelpCircle, PlusCircle } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
 import {
+  AuthorAvatar,
   Button,
   Card,
   EmptyState,
+  ErrorAlert,
   Input,
   SegmentedTabs,
   Textarea,
@@ -138,11 +140,7 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
             />
-            {errors.length > 0 ? (
-              <p role="alert" className="text-xs text-[var(--ydc-error-text)]">
-                {errors[0]}
-              </p>
-            ) : null}
+            <ErrorAlert errors={errors} />
             <div className="flex items-center justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => setAskOpen(false)}>
                 {isRtl ? 'إلغاء' : 'Cancel'}
@@ -182,25 +180,26 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
         <div className="space-y-4">
           {questions.map((q) => {
             const author = membersById.get(q.authorId);
+            const authorName = author ? (isRtl ? author.nameAr : author.nameEn) : 'Demo';
             const comments = getCommentsForPost(q.id);
             const accepted = comments.find((c) => c.isAcceptedAnswer);
 
             return (
-              <Card key={q.id} as="article">
+              <Card key={q.id} as="article" interactive className="min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {renderStatusLabel(q.questionStatus)}
                   {q.environmentStack ? (
-                    <span className="text-xs font-mono-tabular text-[var(--ydc-text-muted)]">
+                    <span className="text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
                       {q.environmentStack}
                     </span>
                   ) : null}
                 </div>
 
-                <h3 className="mt-2 text-base font-semibold text-[var(--ydc-text)]">{q.title}</h3>
-                <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)]">{q.excerpt}</p>
+                <h3 className="mt-2.5 text-base font-semibold text-[var(--ydc-text)] leading-snug">{q.title}</h3>
+                <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)] leading-relaxed">{q.excerpt}</p>
 
                 {accepted ? (
-                  <div className="mt-3 rounded-lg bg-[var(--ydc-success-bg)] px-3.5 py-2.5 text-xs text-[var(--ydc-success-text)]">
+                  <div className="mt-3 rounded-lg bg-[var(--ydc-success-bg)] px-3.5 py-2.5 text-xs text-[var(--ydc-success-text)] leading-relaxed">
                     <span className="font-semibold">
                       {isRtl ? 'ملخص الحل المعتمد: ' : 'Accepted solution: '}
                     </span>
@@ -209,13 +208,14 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
                 ) : null}
 
                 <div className="mt-4 pt-3 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-[var(--ydc-text-muted)] flex items-center gap-2">
+                  <div className="text-xs text-[var(--ydc-text-muted)] flex items-center gap-2 min-w-0">
                     <button
                       type="button"
                       onClick={() => author && inspectMemberProfile(author.id, onNavigate)}
-                      className="text-[var(--ydc-text)] font-medium hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-[var(--ydc-text)] font-medium hover:underline cursor-pointer"
                     >
-                      {author ? (isRtl ? author.nameAr : author.nameEn) : 'Demo'}
+                      <AuthorAvatar name={authorName} size="sm" />
+                      <span>{authorName}</span>
                     </button>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums-data">

@@ -81,8 +81,8 @@ export const LearningPage: React.FC = () => {
           {filtered.map((res) => {
             const done = completedLearningIds.has(res.id);
             return (
-              <Card key={res.id} as="article" className="flex flex-col justify-between gap-4">
-                <div>
+              <Card key={res.id} as="article" interactive className="flex flex-col justify-between gap-4 min-w-0">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
                     <span className="font-medium text-[var(--ydc-accent-text)]">
                       {isRtl ? res.trackAr : res.trackEn} · {levelLabel(res.level)}
@@ -92,10 +92,10 @@ export const LearningPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <h3 className="mt-2 text-base font-bold text-[var(--ydc-text)]">
+                  <h3 className="mt-2.5 text-base font-bold text-[var(--ydc-text)]">
                     {isRtl ? res.titleAr : res.titleEn}
                   </h3>
-                  <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)]">
+                  <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
                     {isRtl ? res.summaryAr : res.summaryEn}
                   </p>
                 </div>

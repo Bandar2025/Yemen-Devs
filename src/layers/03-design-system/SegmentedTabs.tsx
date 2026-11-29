@@ -23,7 +23,7 @@ export function SegmentedTabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[var(--ydc-surface-muted)] p-1 border border-[var(--ydc-border)]"
+      className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center gap-1 rounded-xl bg-[var(--ydc-surface-muted)] p-1 border border-[var(--ydc-border)]"
     >
       {options.map((opt) => {
         const isActive = opt.id === value;
@@ -34,9 +34,9 @@ export function SegmentedTabs<T extends string>({
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(opt.id)}
-            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
               isActive
-                ? 'bg-[var(--ydc-surface)] text-[var(--ydc-text)] border border-[var(--ydc-border)]'
+                ? 'bg-[var(--ydc-surface)] text-[var(--ydc-text)] border border-[var(--ydc-border)] shadow-xs'
                 : 'text-[var(--ydc-text-secondary)] hover:text-[var(--ydc-text)] border border-transparent'
             }`}
           >

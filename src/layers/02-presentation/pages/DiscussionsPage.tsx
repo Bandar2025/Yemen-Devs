@@ -2,10 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { MessageSquarePlus, MessagesSquare } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
 import {
+  AuthorAvatar,
   Button,
   Card,
   DemoNoticeBanner,
   EmptyState,
+  ErrorAlert,
   Input,
   SegmentedTabs,
   Textarea,
@@ -110,11 +112,7 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
             />
-            {errors.length > 0 ? (
-              <p role="alert" className="text-xs text-[var(--ydc-error-text)]">
-                {errors[0]}
-              </p>
-            ) : null}
+            <ErrorAlert errors={errors} />
             <div className="flex items-center justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => setComposerOpen(false)}>
                 {isRtl ? 'إلغاء' : 'Cancel'}
@@ -150,16 +148,17 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
           onAction={() => setCategory('all')}
         />
       ) : (
-        <div className="divide-y divide-[var(--ydc-border)] rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface)]">
+        <div className="divide-y divide-[var(--ydc-border)] rounded-xl ydc-card-surface overflow-hidden">
           {discussions.map((thread) => {
             const author = membersById.get(thread.authorId);
+            const authorName = author ? (isRtl ? author.nameAr : author.nameEn) : 'Demo';
             const replies = thread.commentsCount + (extraCommentsCountByPost.get(thread.id) ?? 0);
             return (
               <article
                 key={thread.id}
-                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--ydc-surface-hover)] transition-colors"
               >
-                <div className="min-w-0 space-y-1.5">
+                <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ydc-text-muted)]">
                     <span className="font-medium text-[var(--ydc-accent-text)]">
                       {thread.discussionStanceAr ?? (isRtl ? 'نقاش مفتوح' : 'Open RFC')}
@@ -170,17 +169,18 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
                     <button
                       type="button"
                       onClick={() => author && inspectMemberProfile(author.id, onNavigate)}
-                      className="hover:underline text-[var(--ydc-text)] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 hover:underline text-[var(--ydc-text)] font-medium cursor-pointer"
                     >
-                      {author ? (isRtl ? author.nameAr : author.nameEn) : 'Demo'}
+                      <AuthorAvatar name={authorName} size="sm" />
+                      <span>{authorName}</span>
                     </button>
                     <span aria-hidden="true">·</span>
                     <span>{isRtl ? thread.createdAtLabelAr : thread.createdAtLabelEn}</span>
                   </div>
 
                   <h3 className="text-base font-semibold text-[var(--ydc-text)]">{thread.title}</h3>
-                  <p className="text-sm text-[var(--ydc-text-secondary)]">{thread.excerpt}</p>
-                  <p className="text-xs text-[var(--ydc-text-muted)] font-mono-tabular">
+                  <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">{thread.excerpt}</p>
+                  <p className="text-xs text-[var(--ydc-text-muted)] font-mono-tabular break-words">
                     {thread.tags.map((t) => `#${t}`).join(' · ')}
                   </p>
                 </div>

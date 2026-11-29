@@ -1,24 +1,23 @@
 # سجل القرارات المعمارية — Architecture Decision Records (ADRs)
 
 ## ADR-001: اعتماد Vite 8 + React 19 + TypeScript + Express بدل Next.js App Router
-- **الحالة:** معتمد (Accepted)
-- **السياق:** بيئة Google AI Studio الحالية مبنية ومهيأة على Vite `8.3.0` + React `19.0.1` + Express `4.21.2` على المنفذ `3000`.
-- **القرار:** الإبقاء على حزمة Vite + React + Express دون استبدالها بـ Next.js، مع عزل طبقة التوجيه والنطاق بحيث لا ترتبط قواعد الأعمال بالمنفذ أو إطار العرض.
-- **التبعات:** ضمان استقرار البناء والمعاينة وسرعة التشغيل، مع سهولة تفعيل PWA عبر `vite-plugin-pwa` لاحقًا، وتوثيق مسار التوجيه كـ SPA.
+- **الحالة:** معتمد ونهائي (Accepted — Binding Supervisory Decision)
+- **السياق:** بيئة التشغيل الحالية مبنية على Vite `8.3.0` + React `19.0.1` + TypeScript `~5.9.3` + Express `4.21.2` على المنفذ `3000`، مع استثمار قائم في معمارية الطبقات الـ 14.
+- **القرار:** الإبقاء على `Vite + React + Express BFF + Supabase + PostgreSQL RLS` دون الهجرة إلى Next.js. سيتم معالجة تحسين محركات البحث (SEO) للصفحات العامة في المرحلة الرابعة عبر طبقة Prerender منفصلة (Astro) وليس بإعادة كتابة التطبيق.
+- **التبعات:** حماية الاستثمار المعماري القائم، توفير بوابة أمان خادمية عبر Express (`HttpOnly` cookies)، ومنع تسريب أسرار Supabase إلى المتصفح.
 
 ## ADR-002: اعتماد معمارية الطبقات الأربع عشرة كمعيار خاص بالمشروع
 - **الحالة:** معتمد (Accepted)
-- **السياق:** الحاجة لمنع تداخل الواجهة مع بيانات Demo أو قاعدة البيانات المستقبلية، وتنظيم عمل فريق هندسي عبر وحدات متعددة.
-- **القرار:** تقسيم الكود داخل Modular Monolith واحد إلى 14 طبقة منطقية ذات اتجاه تبعية أحادي، مع اختبار آلي يمنع استيراد React/Express/Supabase داخل طبقات `Domain` و`Business Rules` و`Validation` و`Contracts`.
-- **التبعات:** التزام واضح بهيكل `src/layers/*`، وقابلية استبدال مصدر البيانات في المرحلة 2 دون تعديل الواجهة.
+- **القرار:** تقسيم الكود داخل Modular Monolith واحد إلى 14 طبقة منطقية ذات اتجاه تبعية أحادي، مع اختبار آلي (`tests/architecture-layers.test.ts`) وقواعد ESLint تمنع استيراد `13-persistence` أو `06-auth-boundary` داخل `07-application`، وتمنع استيراد React داخل `08-domain`، وتقصر استيراد `@supabase/supabase-js` على `12-data-adapters/server/` فقط.
 
-## ADR-003: موجه مسارات خفيف الوزن فوق History API في المرحلة الأولى
+## ADR-003: موجه مسارات خفيف الوزن فوق History API
 - **الحالة:** معتمد (Accepted)
-- **السياق:** الحاجة لتقليل حجم JavaScript المبدئي لدعم الشبكات المتوسطة والاتصال المتقطع في اليمن، مع عدم تثبيت `react-router-dom` في التبعيات الافتراضية.
-- **القرار:** تنفيذ موجه مسارات مكتوب بـ TypeScript في الطبقة `05-routing` يعتمد على `window.history.pushState` و`popstate` مع سجل مسارات مركزي.
-- **التبعات:** روابط حقيقية تدعم أزرار المتصفح بصفر حزم إضافية، مع إمكانية التبديل لاحقًا داخل الطبقة 5 وحدها عند الحاجة لميزات routing معقدة.
+- **القرار:** تنفيذ موجه مسارات مكتوب بـ TypeScript في الطبقة `05-routing` يعتمد على `window.history.pushState` و`popstate`، مع الإبقاء على `APP_ROUTES` (10 صفحات مجتمعية) وتوسيعه لمطابقة مسارات المرحلة الثانية (`/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/u/:username`, `/settings/profile`, `/settings/account`).
 
-## ADR-004: عزل بيانات Demo ومنع المصادقة الوهمية في المرحلة الأولى
-- **الحالة:** معتمد (Accepted)
-- **القرار:** تجميع كل البيانات التجريبية في `12-data-adapters/demoSeedData.ts` وتعليم جميع التفاعلات المحلية كـ "معاينة محلية تجريبية"، مع عدم إنشاء أي مسارات API أو شاشات دخول وهمية.
-- **التبعات:** وضوح تام للمراجع والمستخدم النهائي، ومنع انتقال أي منطق وهمي إلى مرحلة الإنتاج.
+## ADR-004: جلسات HttpOnly Cookies عبر Express BFF بدل LocalStorage JWT
+- **الحالة:** معتمد (Accepted — Phase 2)
+- **القرار:** يُمنع إرسال `access_token` أو `refresh_token` في استجابات JSON أو تخزينها في `localStorage`/`sessionStorage`. يدير Express ملفات تعريف الارتباط `yd_session` (`HttpOnly, SameSite=Lax, Path=/`) و`yd_refresh` (`HttpOnly, SameSite=Strict, Path=/api/auth/refresh`) ويضبط `Secure` تلقائياً عند الاتصال عبر HTTPS.
+
+## ADR-005: فصل وضع المعاينة (`VITE_APP_MODE="demo"`) عن الإنتاج (`"production"`)
+- **الحالة:** معتمد (Accepted — Phase 2)
+- **القرار:** يعمل التطبيق في وضع `"demo"` باستخدام `InMemoryDemoAuthAdapter` بدون اتصال بـ Supabase. وفي وضع `"production"` يفشل الخادم والعميل بصراحة عند غياب مفاتيح Supabase المطلوبة دون أي رجوع صامت لوضع المعاينة.

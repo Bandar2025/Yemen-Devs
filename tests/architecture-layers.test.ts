@@ -126,6 +126,12 @@ function stripCommentsAndStrings(source: string): string {
     .replace(/`(?:\\.|[^`\\])*`/g, '``');
 }
 
+function isServerAdapterFile(layerName: string, sourceFile: string): boolean {
+  if (layerName !== '12-data-adapters') return false;
+  const normalized = sourceFile.split(path.sep).join('/');
+  return normalized.includes('/12-data-adapters/server/');
+}
+
 export function findLayerViolations(
   layerName: string,
   sourceFile: string,
@@ -138,12 +144,15 @@ export function findLayerViolations(
 
   const violations: string[] = [];
   const imports = extractImports(content);
+  const allowSupabaseServerOnly = isServerAdapterFile(layerName, sourceFile);
 
   for (const imp of imports) {
     if (policy.forbiddenRuntimeImports.includes(imp)) {
-      violations.push(
-        `Forbidden runtime import "${imp}" inside ${layerName} (${path.basename(sourceFile)})`,
-      );
+      if (!(allowSupabaseServerOnly && imp === '@supabase/supabase-js')) {
+        violations.push(
+          `Forbidden runtime import "${imp}" inside ${layerName} (${path.basename(sourceFile)})`,
+        );
+      }
     }
 
     const targetLayer = resolveTargetLayer(sourceFile, imp);
@@ -152,6 +161,15 @@ export function findLayerViolations(
         violations.push(
           `Layer boundary violation: ${layerName} (${path.basename(sourceFile)}) must not import "${targetLayer}"`,
         );
+      }
+    }
+  }
+
+  // Ensure client barrel 12-data-adapters/index.ts never exports server adapters
+  if (layerName === '12-data-adapters' && path.basename(sourceFile) === 'index.ts' && !allowSupabaseServerOnly) {
+    for (const imp of imports) {
+      if (imp.includes('/server') || imp === './server') {
+        violations.push('Client barrel 12-data-adapters/index.ts must NEVER export server adapters.');
       }
     }
   }
@@ -220,10 +238,17 @@ test('Architecture checker actively fails on real boundary violations (negative 
   );
   assert.equal(domainImportingReact.length, 1);
 
-  const uiImportingAdapter = findLayerViolations(
+  const uiImportingSupabase = findLayerViolations(
     '02-presentation',
     path.join(ROOT_LAYERS, '02-presentation', 'pages', 'HomeFeedPage.tsx'),
-    `import { DemoCommunityAdapter } from '../../12-data-adapters';`,
+    `import { createClient } from '@supabase/supabase-js';`,
   );
-  assert.equal(uiImportingAdapter.length, 1);
+  assert.equal(uiImportingSupabase.length, 1);
+
+  const clientBarrelExportingServer = findLayerViolations(
+    '12-data-adapters',
+    path.join(ROOT_LAYERS, '12-data-adapters', 'index.ts'),
+    `export * from './server';`,
+  );
+  assert.equal(clientBarrelExportingServer.length, 1);
 });

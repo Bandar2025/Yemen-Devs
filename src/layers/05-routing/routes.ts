@@ -87,9 +87,139 @@ export const APP_ROUTES: readonly RouteMeta[] = [
   },
 ];
 
+export type StandalonePageId =
+  | 'login'
+  | 'register'
+  | 'verify-email'
+  | 'forgot-password'
+  | 'reset-password'
+  | 'public-profile'
+  | 'settings-profile'
+  | 'settings-account'
+  | 'auth-callback';
+
+export interface StandaloneRouteMatch {
+  readonly id: StandalonePageId;
+  readonly path: string;
+  readonly labelAr: string;
+  readonly labelEn: string;
+  readonly descriptionAr: string;
+  readonly descriptionEn: string;
+  readonly params: Readonly<Record<string, string>>;
+}
+
 export function matchRouteByPath(pathname: string): RouteMeta {
   const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
   return APP_ROUTES.find((route) => route.path === normalized) ?? APP_ROUTES[0];
+}
+
+export function matchStandalonePath(pathname: string): StandaloneRouteMatch | null {
+  const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
+
+  if (normalized === '/login') {
+    return {
+      id: 'login',
+      path: '/login',
+      labelAr: 'تسجيل الدخول',
+      labelEn: 'Sign In',
+      descriptionAr: 'الدخول إلى حسابك في ملتقى مبرمجي اليمن',
+      descriptionEn: 'Sign in to your Yemen Developers Community account',
+      params: {},
+    };
+  }
+  if (normalized === '/register') {
+    return {
+      id: 'register',
+      path: '/register',
+      labelAr: 'إنشاء حساب',
+      labelEn: 'Create Account',
+      descriptionAr: 'انضم إلى مجتمع المطورين والمهندسين اليمنيين',
+      descriptionEn: 'Join the Yemen Developers Community',
+      params: {},
+    };
+  }
+  if (normalized === '/verify-email') {
+    return {
+      id: 'verify-email',
+      path: '/verify-email',
+      labelAr: 'تأكيد البريد الإلكتروني',
+      labelEn: 'Verify Email',
+      descriptionAr: 'تفعيل حسابك وتأكيد البريد الإلكتروني',
+      descriptionEn: 'Confirm your email address to activate your account',
+      params: {},
+    };
+  }
+  if (normalized === '/forgot-password') {
+    return {
+      id: 'forgot-password',
+      path: '/forgot-password',
+      labelAr: 'استعادة كلمة المرور',
+      labelEn: 'Forgot Password',
+      descriptionAr: 'إرسال رابط إعادة تعيين كلمة المرور إلى بريدك',
+      descriptionEn: 'Request a password reset link',
+      params: {},
+    };
+  }
+  if (normalized === '/reset-password') {
+    return {
+      id: 'reset-password',
+      path: '/reset-password',
+      labelAr: 'تعيين كلمة مرور جديدة',
+      labelEn: 'Reset Password',
+      descriptionAr: 'أدخل كلمة المرور الجديدة لحسابك',
+      descriptionEn: 'Set a new password for your account',
+      params: {},
+    };
+  }
+  if (normalized === '/settings/profile') {
+    return {
+      id: 'settings-profile',
+      path: '/settings/profile',
+      labelAr: 'إعدادات الملف الشخصي',
+      labelEn: 'Profile Settings',
+      descriptionAr: 'تعديل الاسم الظاهر والنبذة والصورة الشخصية والخصوصية',
+      descriptionEn: 'Edit display name, bio, avatar, and privacy settings',
+      params: {},
+    };
+  }
+  if (normalized === '/settings/account') {
+    return {
+      id: 'settings-account',
+      path: '/settings/account',
+      labelAr: 'إعدادات الحساب والأمان',
+      labelEn: 'Account & Security Settings',
+      descriptionAr: 'إدارة كلمة المرور والبريد الإلكتروني والجلسات النشطة',
+      descriptionEn: 'Manage password, email, active sessions, and account deletion',
+      params: {},
+    };
+  }
+  if (normalized === '/auth/callback') {
+    return {
+      id: 'auth-callback',
+      path: '/auth/callback',
+      labelAr: 'إكمال تسجيل الدخول',
+      labelEn: 'Completing Sign In',
+      descriptionAr: 'جاري التحقق من جلسة OAuth',
+      descriptionEn: 'Completing OAuth sign in',
+      params: {},
+    };
+  }
+  if (normalized.startsWith('/u/')) {
+    const username = decodeURIComponent(normalized.slice(3)).trim();
+    if (username) {
+      return {
+        id: 'public-profile',
+        path: normalized,
+        labelAr: `@${username}`,
+        labelEn: `@${username}`,
+        descriptionAr: 'الملف الشخصي العام للمطور',
+        descriptionEn: 'Public developer profile',
+        params: { username },
+      };
+    }
+  }
+
+  return null;
 }
 
 export function getRouteById(id: RouteId): RouteMeta {

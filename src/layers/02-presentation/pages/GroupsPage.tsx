@@ -53,9 +53,9 @@ export const GroupsPage: React.FC = () => {
             const effectiveCount = group.membersCount + (joined ? 1 : 0);
 
             return (
-              <Card key={group.id} as="article" className="flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
+              <Card key={group.id} as="article" interactive className="flex flex-col justify-between gap-4 min-w-0">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
                     <span className="inline-flex items-center gap-1 font-medium text-[var(--ydc-accent-text)]">
                       <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                       {isRtl ? group.regionOrTrackAr : group.regionOrTrackEn}
@@ -66,7 +66,7 @@ export const GroupsPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <h3 className="mt-2 text-base font-bold text-[var(--ydc-text)]">
+                  <h3 className="mt-2.5 text-base font-bold text-[var(--ydc-text)]">
                     {isRtl ? group.nameAr : group.nameEn}
                   </h3>
                   <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
@@ -74,7 +74,7 @@ export const GroupsPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="pt-3 border-t border-[var(--ydc-border)] flex items-center justify-between gap-3">
+                <div className="pt-3 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
                   <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ydc-text-muted)]">
                     <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                     {isRtl ? group.cadenceAr : group.cadenceEn}

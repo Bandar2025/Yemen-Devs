@@ -12,6 +12,13 @@ interface MobileBottomNavProps {
   readonly onToggleMore: () => void;
 }
 
+const COMPACT_MOBILE_LABELS: Partial<Record<RouteId, { ar: string; en: string }>> = {
+  home: { ar: 'الرئيسية', en: 'Home' },
+  discussions: { ar: 'النقاشات', en: 'Discuss' },
+  qa: { ar: 'الأسئلة', en: 'Q&A' },
+  projects: { ar: 'المشاريع', en: 'Projects' },
+};
+
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentRouteId,
   onNavigate,
@@ -28,6 +35,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     >
       {primaryTabs.map((route) => {
         const active = route.id === currentRouteId && !moreOpen;
+        const compact = COMPACT_MOBILE_LABELS[route.id];
+        const tabLabel = compact
+          ? isRtl
+            ? compact.ar
+            : compact.en
+          : isRtl
+            ? route.labelAr
+            : route.labelEn;
+
         return (
           <button
             key={route.id}
@@ -36,15 +52,22 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               if (moreOpen) onToggleMore();
               onNavigate(route.id);
             }}
+            aria-label={isRtl ? route.labelAr : route.labelEn}
             aria-current={active ? 'page' : undefined}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-lg px-1 cursor-pointer ${
-              active ? 'text-[var(--ydc-accent-text)] font-semibold' : 'text-[var(--ydc-text-muted)]'
+            className={`relative min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 cursor-pointer transition-colors ${
+              active
+                ? 'text-[var(--ydc-accent-text)] font-semibold'
+                : 'text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)]'
             }`}
           >
+            {active ? (
+              <span
+                aria-hidden="true"
+                className="absolute top-0.5 w-6 h-0.5 rounded-full bg-[var(--ydc-accent)]"
+              />
+            ) : null}
             {renderRouteIcon(route.id, 'w-5 h-5')}
-            <span className="text-[10px] leading-none truncate max-w-full">
-              {isRtl ? route.labelAr : route.labelEn}
-            </span>
+            <span className="text-[11px] leading-none truncate max-w-full">{tabLabel}</span>
           </button>
         );
       })}
@@ -53,12 +76,25 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         type="button"
         onClick={onToggleMore}
         aria-expanded={moreOpen}
-        className={`min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-lg px-1 cursor-pointer ${
-          moreOpen ? 'text-[var(--ydc-accent-text)] font-semibold' : 'text-[var(--ydc-text-muted)]'
+        aria-label={isRtl ? 'المزيد من الأقسام' : 'More sections'}
+        className={`relative min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 cursor-pointer transition-colors ${
+          moreOpen
+            ? 'text-[var(--ydc-accent-text)] font-semibold'
+            : 'text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)]'
         }`}
       >
-        {moreOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
-        <span className="text-[10px] leading-none">{isRtl ? 'المزيد' : 'More'}</span>
+        {moreOpen ? (
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 w-6 h-0.5 rounded-full bg-[var(--ydc-accent)]"
+          />
+        ) : null}
+        {moreOpen ? (
+          <X className="w-5 h-5" aria-hidden="true" />
+        ) : (
+          <Menu className="w-5 h-5" aria-hidden="true" />
+        )}
+        <span className="text-[11px] leading-none">{isRtl ? 'المزيد' : 'More'}</span>
       </button>
     </nav>
   );
@@ -84,7 +120,7 @@ export const MobileMoreSheet: React.FC<{
       aria-label={isRtl ? 'الأقسام الإضافية' : 'More sections'}
     >
       <div
-        className="w-full rounded-t-2xl bg-[var(--ydc-surface)] border-t border-[var(--ydc-border)] p-4 pb-20 space-y-2"
+        className="w-full rounded-t-2xl bg-[var(--ydc-surface)] border-t border-[var(--ydc-border)] p-4 pb-20 space-y-2 max-h-[80vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 rounded-full bg-[var(--ydc-border-strong)] mx-auto mb-3" />
@@ -103,14 +139,23 @@ export const MobileMoreSheet: React.FC<{
                   onClose();
                 }}
                 aria-current={active ? 'page' : undefined}
-                className={`min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-start cursor-pointer ${
+                className={`min-h-[46px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-start cursor-pointer transition-colors ${
                   active
-                    ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] font-medium'
+                    ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] font-semibold'
                     : 'text-[var(--ydc-text)] hover:bg-[var(--ydc-surface-muted)]'
                 }`}
               >
                 {renderRouteIcon(route.id, 'w-4 h-4 shrink-0')}
-                <span>{isRtl ? route.labelAr : route.labelEn}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate">{isRtl ? route.labelAr : route.labelEn}</p>
+                  <p
+                    className={`truncate text-[11px] ${
+                      active ? 'opacity-80' : 'text-[var(--ydc-text-muted)]'
+                    }`}
+                  >
+                    {isRtl ? route.descriptionAr : route.descriptionEn}
+                  </p>
+                </div>
               </button>
             );
           })}

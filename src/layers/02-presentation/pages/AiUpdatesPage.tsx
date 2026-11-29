@@ -66,9 +66,9 @@ export const AiUpdatesPage: React.FC = () => {
           {filteredUpdates.map((item) => {
             const saved = bookmarkedIds.has(item.id);
             return (
-              <Card key={item.id} as="article">
+              <Card key={item.id} as="article" interactive className="min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-[var(--ydc-accent-text)]">
                       {impactLabel(item.impact)}
                     </span>
@@ -81,7 +81,7 @@ export const AiUpdatesPage: React.FC = () => {
                     type="button"
                     onClick={() => toggleBookmark(item.id)}
                     aria-pressed={saved}
-                    className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       saved
                         ? 'bg-[var(--ydc-accent-soft)] text-[var(--ydc-accent-text)]'
                         : 'text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)]'

@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RouteId, RouteMeta } from '../08-domain';
-import { getRouteById, matchRouteByPath } from './routes';
+import {
+  getRouteById,
+  matchRouteByPath,
+  matchStandalonePath,
+  type StandaloneRouteMatch,
+} from './routes';
 
 export interface AppRouterState {
   readonly currentRoute: RouteMeta;
+  readonly standaloneRoute: StandaloneRouteMatch | null;
   readonly navigate: (routeId: RouteId) => void;
+  readonly navigateToPath: (path: string) => void;
 }
 
 export function useAppRouter(): AppRouterState {
@@ -15,10 +22,16 @@ export function useAppRouter(): AppRouterState {
     return matchRouteByPath(window.location.pathname);
   });
 
+  const [standaloneRoute, setStandaloneRoute] = useState<StandaloneRouteMatch | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return matchStandalonePath(window.location.pathname);
+  });
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const handlePopState = () => {
+      setStandaloneRoute(matchStandalonePath(window.location.pathname));
       setCurrentRoute(matchRouteByPath(window.location.pathname));
     };
 
@@ -33,7 +46,21 @@ export function useAppRouter(): AppRouterState {
     if (typeof window !== 'undefined' && window.location.pathname !== target.path) {
       window.history.pushState({ routeId }, '', target.path);
     }
+    setStandaloneRoute(null);
     setCurrentRoute(target);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  const navigateToPath = useCallback((rawPath: string) => {
+    const cleanPath = rawPath.split('?')[0] || '/';
+    if (typeof window !== 'undefined' && window.location.pathname + window.location.search !== rawPath) {
+      window.history.pushState({ path: rawPath }, '', rawPath);
+    }
+    const standalone = matchStandalonePath(cleanPath);
+    setStandaloneRoute(standalone);
+    setCurrentRoute(matchRouteByPath(cleanPath));
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
@@ -41,6 +68,8 @@ export function useAppRouter(): AppRouterState {
 
   return {
     currentRoute,
+    standaloneRoute,
     navigate,
+    navigateToPath,
   };
 }

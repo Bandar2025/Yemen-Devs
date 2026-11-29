@@ -1,9 +1,13 @@
-import React, { Suspense, lazy, useMemo } from 'react';
-import { createPhaseOneUseCases } from './compositionRoot';
+import React, { Suspense, lazy, useEffect, useMemo } from 'react';
+import {
+  createAuthUseCases,
+  createPhaseOneUseCases,
+  createProfileUseCases,
+} from './compositionRoot';
 import { AppShell, HomeFeedPage } from './layers/02-presentation';
 import { SkeletonBlock } from './layers/03-design-system';
-import { CommunityProvider } from './layers/04-ui-state';
-import { useAppRouter } from './layers/05-routing';
+import { AuthProvider, CommunityProvider, useAuth } from './layers/04-ui-state';
+import { useAppRouter, type StandaloneRouteMatch } from './layers/05-routing';
 import type { RouteId } from './layers/08-domain';
 
 const DiscussionsPage = lazy(() =>
@@ -52,8 +56,88 @@ const ProfilePage = lazy(() =>
   })),
 );
 
+// Phase 2 lazy-loaded auth & profile pages
+const LoginPage = lazy(() =>
+  import('./layers/02-presentation/pages/auth/LoginPage').then((m) => ({
+    default: m.LoginPage,
+  })),
+);
+const RegisterPage = lazy(() =>
+  import('./layers/02-presentation/pages/auth/RegisterPage').then((m) => ({
+    default: m.RegisterPage,
+  })),
+);
+const VerifyEmailPage = lazy(() =>
+  import('./layers/02-presentation/pages/auth/VerifyEmailPage').then((m) => ({
+    default: m.VerifyEmailPage,
+  })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./layers/02-presentation/pages/auth/ForgotPasswordPage').then((m) => ({
+    default: m.ForgotPasswordPage,
+  })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('./layers/02-presentation/pages/auth/ResetPasswordPage').then((m) => ({
+    default: m.ResetPasswordPage,
+  })),
+);
+const PublicProfilePage = lazy(() =>
+  import('./layers/02-presentation/pages/profile/PublicProfilePage').then((m) => ({
+    default: m.PublicProfilePage,
+  })),
+);
+const ProfileSettingsPage = lazy(() =>
+  import('./layers/02-presentation/pages/profile/ProfileSettingsPage').then((m) => ({
+    default: m.ProfileSettingsPage,
+  })),
+);
+const AccountSettingsPage = lazy(() =>
+  import('./layers/02-presentation/pages/profile/AccountSettingsPage').then((m) => ({
+    default: m.AccountSettingsPage,
+  })),
+);
+
+const AuthCallbackPage: React.FC<{ readonly onNavigatePath: (path: string) => void }> = ({
+  onNavigatePath,
+}) => {
+  const { refreshUser } = useAuth();
+  useEffect(() => {
+    refreshUser().then(() => onNavigatePath('/settings/profile'));
+  }, [refreshUser, onNavigatePath]);
+  return <SkeletonBlock lines={4} />;
+};
+
 const AppContent: React.FC = () => {
-  const { currentRoute, navigate } = useAppRouter();
+  const { currentRoute, standaloneRoute, navigate, navigateToPath } = useAppRouter();
+
+  const renderStandalone = (route: StandaloneRouteMatch) => {
+    switch (route.id) {
+      case 'login':
+        return <LoginPage onNavigatePath={navigateToPath} />;
+      case 'register':
+        return <RegisterPage onNavigatePath={navigateToPath} />;
+      case 'verify-email':
+        return <VerifyEmailPage onNavigatePath={navigateToPath} />;
+      case 'forgot-password':
+        return <ForgotPasswordPage onNavigatePath={navigateToPath} />;
+      case 'reset-password':
+        return <ResetPasswordPage onNavigatePath={navigateToPath} />;
+      case 'public-profile':
+        return (
+          <PublicProfilePage
+            username={route.params.username || ''}
+            onNavigatePath={navigateToPath}
+          />
+        );
+      case 'settings-profile':
+        return <ProfileSettingsPage onNavigatePath={navigateToPath} />;
+      case 'settings-account':
+        return <AccountSettingsPage onNavigatePath={navigateToPath} />;
+      case 'auth-callback':
+        return <AuthCallbackPage onNavigatePath={navigateToPath} />;
+    }
+  };
 
   const renderPage = (routeId: RouteId) => {
     switch (routeId) {
@@ -81,9 +165,14 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <AppShell currentRoute={currentRoute} onNavigate={navigate}>
+    <AppShell
+      currentRoute={currentRoute}
+      standaloneLabel={standaloneRoute}
+      onNavigate={navigate}
+      onNavigatePath={navigateToPath}
+    >
       <Suspense fallback={<SkeletonBlock lines={5} />}>
-        {renderPage(currentRoute.id)}
+        {standaloneRoute ? renderStandalone(standaloneRoute) : renderPage(currentRoute.id)}
       </Suspense>
     </AppShell>
   );
@@ -91,10 +180,14 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   const useCases = useMemo(() => createPhaseOneUseCases(), []);
+  const authUseCases = useMemo(() => createAuthUseCases(), []);
+  const profileUseCases = useMemo(() => createProfileUseCases(), []);
 
   return (
-    <CommunityProvider useCases={useCases}>
-      <AppContent />
-    </CommunityProvider>
+    <AuthProvider authUseCases={authUseCases} profileUseCases={profileUseCases}>
+      <CommunityProvider useCases={useCases}>
+        <AppContent />
+      </CommunityProvider>
+    </AuthProvider>
   );
 }

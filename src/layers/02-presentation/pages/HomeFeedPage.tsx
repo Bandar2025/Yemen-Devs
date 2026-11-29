@@ -1,16 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpLeft, Cpu, FolderGit2, Send, Wrench } from 'lucide-react';
-import { useCommunityState } from '../../04-ui-state';
+import { ArrowUpLeft, Cpu, FolderGit2, PenSquare, Send, Wrench, X } from 'lucide-react';
 import {
+  AuthorAvatar,
   Button,
   Card,
   DemoNoticeBanner,
   EmptyState,
+  ErrorAlert,
   Input,
   SegmentedTabs,
+  SkeletonBlock,
   Textarea,
 } from '../../03-design-system';
-import type { FeedSortTab, RouteId } from '../../08-domain';
+import { useCommunityState } from '../../04-ui-state';
+import type { FeedSortTab, PostKind, RouteId } from '../../08-domain';
 import { PostCard } from '../components/PostCard';
 
 export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void }> = ({
@@ -33,6 +36,9 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
   } = useCommunityState();
 
   const [tab, setTab] = useState<FeedSortTab>('latest');
+  const [isTabLoading, setIsTabLoading] = useState(false);
+  const [composerExpanded, setComposerExpanded] = useState(false);
+  const [postKind, setPostKind] = useState<PostKind>('feed');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [tagsRaw, setTagsRaw] = useState('');
@@ -40,24 +46,43 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
   const [formErrors, setFormErrors] = useState<readonly string[]>([]);
 
   const previewMember = membersById.get(accessBoundary.previewProfileId);
+  const memberName = previewMember
+    ? isRtl
+      ? previewMember.nameAr
+      : previewMember.nameEn
+    : isRtl
+      ? 'طارق الحربي'
+      : 'Tariq Al-Harbi';
 
   useEffect(() => {
     const saved = useCases.loadSavedDraft();
-    if (saved && saved.kind === 'feed') {
+    if (saved) {
+      setPostKind(saved.kind);
       setTitle(saved.title);
       setBody(saved.body);
       setTagsRaw(saved.tagsRaw);
+      if (saved.title || saved.body) {
+        setComposerExpanded(true);
+        setDraftSavedNotice(true);
+      }
     }
   }, [useCases]);
 
   useEffect(() => {
     if (!title && !body && !tagsRaw) return;
     const timer = window.setTimeout(() => {
-      useCases.persistDraft({ kind: 'feed', title, body, tagsRaw });
+      useCases.persistDraft({ kind: postKind, title, body, tagsRaw });
       setDraftSavedNotice(true);
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [title, body, tagsRaw, useCases]);
+  }, [postKind, title, body, tagsRaw, useCases]);
+
+  const handleTabChange = (nextTab: FeedSortTab) => {
+    if (nextTab === tab) return;
+    setTab(nextTab);
+    setIsTabLoading(true);
+    window.setTimeout(() => setIsTabLoading(false), 140);
+  };
 
   const feedPosts = useMemo(
     () =>
@@ -74,7 +99,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
   const handlePublishDemo = (e: React.FormEvent) => {
     e.preventDefault();
     const res = submitLocalPost({
-      kind: 'feed',
+      kind: postKind,
       title,
       body,
       tagsRaw,
@@ -88,10 +113,21 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
     setBody('');
     setTagsRaw('');
     setDraftSavedNotice(false);
+    setComposerExpanded(false);
+  };
+
+  const handleClearDraft = () => {
+    setTitle('');
+    setBody('');
+    setTagsRaw('');
+    setFormErrors([]);
+    setDraftSavedNotice(false);
+    useCases.clearSavedDraft();
+    setComposerExpanded(false);
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <DemoNoticeBanner
         title={isRtl ? 'بيئة المرحلة الأولى (Demo Preview)' : 'Phase 1 UI Preview'}
         message={isRtl ? accessBoundary.noticeAr : accessBoundary.noticeEn}
@@ -99,107 +135,191 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-8 space-y-5 min-w-0">
+          {/* Calm Member Welcome Header */}
           <Card as="section" aria-label={isRtl ? 'ترحيب بالعضو' : 'Member Welcome'}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-[var(--ydc-accent-text)]">
-                  {isRtl ? 'أهلاً بك في ملتقى مبرمجي اليمن' : 'Welcome to Yemen Developers Community'}
-                </p>
-                <h2 className="mt-1 text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
-                  {isRtl
-                    ? `مرحبًا ${previewMember?.nameAr ?? 'طارق'} — استكشف نقاشات ومشاريع المجتمع`
-                    : `Hello ${previewMember?.nameEn ?? 'Tariq'} — Explore community threads & builds`}
-                </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <AuthorAvatar name={memberName} size="lg" accent />
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[var(--ydc-accent-text)]">
+                    {isRtl ? 'أهلاً بك في ملتقى مبرمجي اليمن' : 'Welcome to Yemen Devs'}
+                  </p>
+                  <h2 className="mt-0.5 text-lg sm:text-xl font-bold text-[var(--ydc-text)] truncate">
+                    {isRtl ? `مرحبًا ${memberName}` : `Hello, ${memberName}`}
+                  </h2>
+                  <p className="text-xs text-[var(--ydc-text-muted)] truncate">
+                    {previewMember
+                      ? isRtl
+                        ? `${previewMember.roleTitleAr} · ${previewMember.cityAr}`
+                        : `${previewMember.roleTitleEn} · ${previewMember.cityEn}`
+                      : ''}
+                  </p>
+                </div>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => onNavigate('qa')}>
-                {isRtl ? 'تصفح الأسئلة المفتوحة' : 'Browse Open Q&A'}
-              </Button>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button variant="secondary" size="sm" onClick={() => onNavigate('qa')}>
+                  {isRtl ? 'الأسئلة المفتوحة' : 'Open Q&A'}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setComposerExpanded(true)}
+                >
+                  <PenSquare className="w-4 h-4" aria-hidden="true" />
+                  <span>{isRtl ? 'منشور جديد' : 'New Post'}</span>
+                </Button>
+              </div>
             </div>
           </Card>
 
+          {/* Smart Expandable Local-Draft Composer */}
           <Card as="section" aria-label={isRtl ? 'إنشاء منشور تجريبي' : 'Create Local Post'}>
-            <form onSubmit={handlePublishDemo} className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[var(--ydc-text)]">
-                  {isRtl ? 'شارك تجربة أو فكرة تقنية (معاينة محلية)' : 'Share an engineering note (Local Preview)'}
-                </h3>
-                {draftSavedNotice ? (
-                  <span className="text-[11px] text-[var(--ydc-text-muted)]">
-                    {isRtl ? 'تم حفظ المسودة محليًا' : 'Draft saved locally'}
-                  </span>
-                ) : null}
+            {!composerExpanded ? (
+              <div className="flex items-center gap-3">
+                <AuthorAvatar name={memberName} size="sm" />
+                <button
+                  type="button"
+                  onClick={() => setComposerExpanded(true)}
+                  className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[var(--ydc-bg)] border border-[var(--ydc-border)] hover:border-[var(--ydc-border-strong)] text-start text-sm text-[var(--ydc-text-muted)] transition-colors cursor-pointer truncate"
+                >
+                  {isRtl
+                    ? 'شارك فكرة هندسية، تجربة مشروع، أو سؤالًا برمجيًا (معاينة محلية)...'
+                    : 'Share an architecture note, build log, or question (Local preview)...'}
+                </button>
               </div>
-
-              <Input
-                id="home-post-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={
-                  isRtl
-                    ? 'عنوان واضح ومحدد للمشاركة...'
-                    : 'Clear, specific title for your note...'
-                }
-                aria-label={isRtl ? 'عنوان المنشور' : 'Post title'}
-              />
-
-              <Textarea
-                id="home-post-body"
-                rows={3}
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder={
-                  isRtl
-                    ? 'اشرح السياق الهندسي أو التجربة العملية باختصار...'
-                    : 'Share architectural context or practical findings...'
-                }
-                aria-label={isRtl ? 'تفاصيل المنشور' : 'Post body'}
-              />
-
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                <div className="flex-1">
-                  <Input
-                    id="home-post-tags"
-                    value={tagsRaw}
-                    onChange={(e) => setTagsRaw(e.target.value)}
-                    placeholder={
-                      isRtl ? 'وسوم مفصولة بفاصلة: TypeScript, RTL, PostgreSQL' : 'Tags: TypeScript, RTL, PostgreSQL'
-                    }
-                    aria-label={isRtl ? 'الوسوم' : 'Tags'}
-                  />
+            ) : (
+              <form onSubmit={handlePublishDemo} className="space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-[var(--ydc-text)]">
+                      {isRtl ? 'إنشاء مشاركة (معاينة محلية)' : 'Create Post (Local Preview)'}
+                    </h3>
+                    {draftSavedNotice ? (
+                      <span className="text-[11px] font-medium text-[var(--ydc-accent-text)]">
+                        {isRtl ? '· مسودة محفوظة محليًا' : '· Draft saved locally'}
+                      </span>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setComposerExpanded(false)}
+                    aria-label={isRtl ? 'طي المحرر' : 'Collapse composer'}
+                    className="min-w-[36px] min-h-[36px] rounded-lg inline-flex items-center justify-center text-[var(--ydc-text-muted)] hover:bg-[var(--ydc-surface-muted)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
                 </div>
-                <Button type="submit" variant="primary" size="md">
-                  <Send className="w-4 h-4" aria-hidden="true" />
-                  <span>{isRtl ? 'معاينة النشر محليًا' : 'Preview Locally'}</span>
-                </Button>
-              </div>
 
-              {formErrors.length > 0 ? (
-                <div role="alert" className="text-xs text-[var(--ydc-error-text)] space-y-1">
-                  {formErrors.map((err) => (
-                    <p key={err}>{err}</p>
-                  ))}
+                <SegmentedTabs<PostKind>
+                  ariaLabel={isRtl ? 'نوع المشاركة' : 'Post kind'}
+                  value={postKind}
+                  onChange={setPostKind}
+                  options={[
+                    { id: 'feed', label: isRtl ? 'منشور تقني' : 'Tech Note' },
+                    { id: 'discussion', label: isRtl ? 'نقاش معماري' : 'Discussion' },
+                    { id: 'question', label: isRtl ? 'سؤال برمجي' : 'Q&A' },
+                  ]}
+                />
+
+                <Input
+                  id="home-post-title"
+                  value={title}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (formErrors.length > 0) setFormErrors([]);
+                  }}
+                  placeholder={
+                    isRtl ? 'عنوان واضح ومحدد للمشاركة...' : 'Clear, specific title...'
+                  }
+                  aria-label={isRtl ? 'عنوان المنشور' : 'Post title'}
+                />
+
+                <Textarea
+                  id="home-post-body"
+                  rows={4}
+                  value={body}
+                  onChange={(e) => {
+                    setBody(e.target.value);
+                    if (formErrors.length > 0) setFormErrors([]);
+                  }}
+                  placeholder={
+                    isRtl
+                      ? 'اشرح السياق الهندسي أو التجربة العملية باختصار...'
+                      : 'Share architectural context or practical findings...'
+                  }
+                  aria-label={isRtl ? 'تفاصيل المنشور' : 'Post body'}
+                />
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <div className="flex-1">
+                    <Input
+                      id="home-post-tags"
+                      value={tagsRaw}
+                      onChange={(e) => setTagsRaw(e.target.value)}
+                      placeholder={
+                        isRtl
+                          ? 'وسوم: TypeScript, RTL, PostgreSQL'
+                          : 'Tags: TypeScript, RTL, PostgreSQL'
+                      }
+                      aria-label={isRtl ? 'الوسوم' : 'Tags'}
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2 shrink-0">
+                    {(title || body || tagsRaw) ? (
+                      <Button type="button" variant="ghost" size="sm" onClick={handleClearDraft}>
+                        {isRtl ? 'مسح المسودة' : 'Discard'}
+                      </Button>
+                    ) : null}
+                    <Button type="submit" variant="primary" size="md">
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                      <span>{isRtl ? 'معاينة النشر محليًا' : 'Preview Locally'}</span>
+                    </Button>
+                  </div>
                 </div>
-              ) : null}
-            </form>
+
+                <ErrorAlert
+                  title={isRtl ? 'تعذر معاينة النشر' : 'Validation Error'}
+                  errors={formErrors}
+                  onDismiss={() => setFormErrors([])}
+                />
+              </form>
+            )}
           </Card>
 
+          {/* Feed Tabs & Active Search Indicator */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <SegmentedTabs<FeedSortTab>
               ariaLabel={isRtl ? 'ترتيب موجز المنشورات' : 'Feed sorting tabs'}
               value={tab}
-              onChange={setTab}
+              onChange={handleTabChange}
               options={[
                 { id: 'latest', label: isRtl ? 'أحدث المنشورات' : 'Latest' },
                 { id: 'following', label: isRtl ? 'المتابَعة' : 'Following' },
                 { id: 'active', label: isRtl ? 'الأكثر نشاطًا' : 'Most Active' },
               ]}
             />
-            <span className="text-xs text-[var(--ydc-text-muted)] tabular-nums-data">
-              {isRtl ? `${feedPosts.length} عناصر معروضة` : `${feedPosts.length} items shown`}
-            </span>
+            <div className="flex items-center gap-2 text-xs text-[var(--ydc-text-muted)] tabular-nums-data">
+              {globalSearch ? (
+                <button
+                  type="button"
+                  onClick={() => setGlobalSearch('')}
+                  className="text-[var(--ydc-accent-text)] hover:underline cursor-pointer"
+                >
+                  {isRtl ? `مسح فلتر "${globalSearch}"` : `Clear "${globalSearch}"`}
+                </button>
+              ) : null}
+              <span>{isRtl ? `${feedPosts.length} عناصر` : `${feedPosts.length} items`}</span>
+            </div>
           </div>
 
-          {feedPosts.length === 0 ? (
+          {/* Loading / Empty / Populated Feed States */}
+          {isTabLoading ? (
+            <div className="space-y-4">
+              <SkeletonBlock lines={3} />
+              <SkeletonBlock lines={3} />
+            </div>
+          ) : feedPosts.length === 0 ? (
             <EmptyState
               title={isRtl ? 'لا توجد منشورات مطابقة' : 'No matching posts'}
               description={
@@ -207,7 +327,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                   ? 'جرّب تعديل كلمات البحث أو التبديل بين تبويبات الموجز.'
                   : 'Try adjusting your search query or switching feed tabs.'
               }
-              actionLabel={isRtl ? 'إعادة ضبط البحث' : 'Reset search'}
+              actionLabel={isRtl ? 'إعادة ضبط البحث والفلاتر' : 'Reset search & filters'}
               onAction={() => {
                 setGlobalSearch('');
                 setTab('latest');
@@ -222,6 +342,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
           )}
         </div>
 
+        {/* Discovery Rail */}
         <aside
           aria-label={isRtl ? 'بطاقات الاكتشاف السريع' : 'Discovery Rail'}
           className="xl:col-span-4 space-y-5"
@@ -230,7 +351,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--ydc-border)]">
               <div className="flex items-center gap-2">
                 <FolderGit2 className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-[var(--ydc-text)]">
+                <h3 className="text-sm font-bold text-[var(--ydc-text)]">
                   {isRtl ? 'مشاريع تستحق المتابعة' : 'Featured Projects'}
                 </h3>
               </div>
@@ -245,15 +366,20 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
             </div>
             <div className="divide-y divide-[var(--ydc-border)]">
               {projects.slice(0, 3).map((proj) => (
-                <div key={proj.id} className="py-3 first:pt-3 last:pb-0">
+                <button
+                  key={proj.id}
+                  type="button"
+                  onClick={() => onNavigate('projects')}
+                  className="w-full text-start py-3 first:pt-3 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
+                >
                   <p className="text-sm font-semibold text-[var(--ydc-text)]">{proj.name}</p>
-                  <p className="mt-1 text-xs text-[var(--ydc-text-secondary)] line-clamp-2">
+                  <p className="mt-1 text-xs text-[var(--ydc-text-secondary)] line-clamp-2 leading-relaxed">
                     {isRtl ? proj.summaryAr : proj.summaryEn}
                   </p>
                   <p className="mt-1.5 text-[11px] text-[var(--ydc-text-muted)] font-mono-tabular">
                     {proj.stack.join(' · ')}
                   </p>
-                </div>
+                </button>
               ))}
             </div>
           </Card>
@@ -262,7 +388,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--ydc-border)]">
               <div className="flex items-center gap-2">
                 <Wrench className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-[var(--ydc-text)]">
+                <h3 className="text-sm font-bold text-[var(--ydc-text)]">
                   {isRtl ? 'أدوات من المكتبة' : 'Tools Library Picks'}
                 </h3>
               </div>
@@ -277,12 +403,17 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
             </div>
             <div className="divide-y divide-[var(--ydc-border)]">
               {tools.slice(0, 3).map((tool) => (
-                <div key={tool.id} className="py-3 first:pt-3 last:pb-0">
+                <button
+                  key={tool.id}
+                  type="button"
+                  onClick={() => onNavigate('tools')}
+                  className="w-full text-start py-3 first:pt-3 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
+                >
                   <p className="text-sm font-semibold text-[var(--ydc-text)]">{tool.name}</p>
                   <p className="mt-1 text-xs text-[var(--ydc-text-secondary)]">
                     {isRtl ? tool.categoryAr : tool.categoryEn} · {isRtl ? tool.bestForAr : tool.bestForEn}
                   </p>
-                </div>
+                </button>
               ))}
             </div>
           </Card>
@@ -291,7 +422,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--ydc-border)]">
               <div className="flex items-center gap-2">
                 <Cpu className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-[var(--ydc-text)]">
+                <h3 className="text-sm font-bold text-[var(--ydc-text)]">
                   {isRtl ? 'تحديثات الذكاء الاصطناعي' : 'AI & Tech Radar'}
                 </h3>
               </div>
@@ -306,14 +437,19 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
             </div>
             <div className="divide-y divide-[var(--ydc-border)]">
               {aiUpdates.slice(0, 2).map((upd) => (
-                <div key={upd.id} className="py-3 first:pt-3 last:pb-0">
+                <button
+                  key={upd.id}
+                  type="button"
+                  onClick={() => onNavigate('ai-updates')}
+                  className="w-full text-start py-3 first:pt-3 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
+                >
                   <p className="text-sm font-medium text-[var(--ydc-text)] leading-snug">
                     {isRtl ? upd.titleAr : upd.titleEn}
                   </p>
                   <p className="mt-1 text-[11px] text-[var(--ydc-text-muted)]">
                     {upd.sourceName} · {isRtl ? upd.publishedLabelAr : upd.publishedLabelEn}
                   </p>
-                </div>
+                </button>
               ))}
             </div>
           </Card>

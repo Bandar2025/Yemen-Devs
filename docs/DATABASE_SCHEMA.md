@@ -1,46 +1,66 @@
-# مخطط قاعدة البيانات المستقبلية — Database Schema (Phase 2+ Blueprint)
+# مخطط قاعدة البيانات — Database Schema (Phase 2: Supabase PostgreSQL + RLS)
 
-> **تنبيه المرحلة الأولى:** لا يوجد أي اتصال بقاعدة بيانات في المرحلة الأولى. يوثق هذا الملف المخطط العلائقي المعتمد لـ **PostgreSQL / Supabase** عند الانتقال إلى المرحلتين الثانية والثالثة.
-
----
-
-## 1. مبادئ التصميم المعتمدة
-- **UUID Primary Keys**: جميع الجداول تستخدم `uuid DEFAULT gen_random_uuid()`.
-- **العلاقات الصريحة والفهارس**: استخدام Foreign Keys وUnique Constraints وفهارس GIN للوسوم والبحث النصي العربي.
-- **Soft Delete & Timestamps**: حقول `created_at`, `updated_at`, و`deleted_at` للمحتوى القابل للاستعادة.
-- **Row Level Security (RLS)**: تفعيل RLS على كافة الجداول وعدم الاعتماد على إخفاء الواجهة فقط.
-
----
-
-## 2. الكيانات الرئيسية وعلاقاتها
+## 1. الكيانات المعتمدة في الترحيل `20261129000000_profiles_and_audit.sql`
 
 ```text
 auth.users (Supabase Auth)
-   │ 1:1
+   │ 1:1 (id references auth.users(id) on delete cascade)
    ▼
-profiles (id, username, full_name, city, specialty, bio, availability, created_at)
-   ├──► profile_skills (profile_id, skill_id, level) ◄── skills (id, slug, name_ar, name_en)
-   ├──► posts (id, author_id, kind[feed|discussion|question], title, body, status, solved_comment_id, created_at, deleted_at)
-   │       ├──► comments (id, post_id, author_id, parent_id, body, is_accepted, created_at)
-   │       ├──► post_tags (post_id, tag_id) ◄── tags (id, slug, label_ar, label_en)
-   │       ├──► reactions (post_id, user_id, kind) [UNIQUE(post_id, user_id, kind)]
-   │       └──► bookmarks (user_id, target_type, target_id) [UNIQUE(user_id, target_type, target_id)]
-   ├──► projects (id, owner_id, title, summary, maturity, repo_url, demo_url, seeking_contributors, created_at)
-   │       └──► project_tools (project_id, tool_id) ◄── tools (id, slug, name, category, license_type, url)
-   ├──► group_memberships (group_id, user_id, role, joined_at) ◄── groups (id, slug, name, region_or_topic, is_private)
-   └──► reports (id, reporter_id, target_type, target_id, reason, status, reviewed_by, created_at)
+public.profiles
+  - id (uuid PK)
+  - username (text UNIQUE NOT NULL, ^[a-z0-9_]{3,30}$)
+  - display_name (text NOT NULL, 2..60 chars)
+  - email (text NOT NULL)
+  - avatar_url (text, private storage path "<uid>/avatar.webp")
+  - bio (text, <= 500 chars)
+  - location (text, <= 100 chars)
+  - website, github_url, linkedin_url (text)
+  - is_public (boolean DEFAULT true)
+  - is_admin (boolean DEFAULT false)
+  - suspended_until (timestamptz)
+  - deleted_at (timestamptz — Soft Delete)
+  - created_at, updated_at (timestamptz + touch_updated_at trigger)
+
+public.audit_log
+  - id (bigserial PK)
+  - actor_id (uuid -> auth.users.id)
+  - action (text NOT NULL)
+  - target_type (text)
+  - target_id (uuid)
+  - ip_hash (text — sha256(ip + serverSalt))
+  - user_agent (text)
+  - metadata (jsonb)
+  - created_at (timestamptz DEFAULT now())
 ```
 
 ---
 
-## 3. سياسات Row Level Security (RLS) المخططة
-1. **`profiles`**: القراءة متاحة للعامة للملفات النشطة؛ التحديث محصور بـ `auth.uid() = id`.
-2. **`posts` و`comments`**: القراءة للمنشورات غير المحذوفة (`deleted_at IS NULL`)؛ الإنشاء يتطلب `auth.uid() = author_id`؛ التعديل والحذف للمالك أو المشرف عبر دالة تحقق خادمية موثقة.
-3. **`bookmarks` و`notifications`**: قراءة وكتابة خاصة بالمالك فقط (`auth.uid() = user_id`).
-4. **`reports` و`audit_logs`**: محصورة بـ `reporter_id` عند الإنشاء، وللمشرفين المعتمدين فقط عند المراجعة.
+## 2. سياسات الأمان على مستوى الصفوف (Row Level Security)
+
+- دالة مساعدة غير تكرارية: `public.is_admin_user()` (`SECURITY DEFINER`, `STABLE`, `SET search_path = public`) لتفادي خطأ PostgreSQL `42P17` (Infinite Recursion) عند استعلام `profiles` داخل سياسات RLS.
+- **`profiles_select_public`**: القراءة متاحة إذا كان `deleted_at IS NULL` و(`is_public = true` أو `id = auth.uid()` أو `public.is_admin_user()`).
+- **`profiles_insert_self`**: الإنشاء فقط لـ `id = auth.uid()`.
+- **`profiles_update_self`**: التحديث فقط لـ `id = auth.uid()` أو `public.is_admin_user()`.
+- **`profiles_no_delete`**: منع الحذف الفيزيائي (`DELETE USING (false)`) والاعتماد على Soft Delete عبر `deleted_at`.
+- **`audit_log_admin_only`**: القراءة محصورة بـ `public.is_admin_user()` والكتابة عبر `service_role` من خادم Express.
 
 ---
 
-## 4. استراتيجية الترحيل (Migrations Strategy)
-- تُدار التعديلات عبر SQL Migrations متسلسلة وقابلة للتكرار (`supabase/migrations/YYYYMMDDHHMMSS_name.sql`).
-- تُفصل بيانات البذرة التجريبية (`seed.sql`) عن بيانات الإنتاج ولا تُشغّل إلا في البيئات المحلية والتجريبية.
+## 3. حاوية التخزين الخاصة للصور (`storage.buckets: avatars`)
+
+- `public = false`، الحد الأقصى `2MB` (`2097152` بايت)، الصيغ المسموحة `image/jpeg`, `image/png`, `image/webp`.
+- سياسات `storage.objects`: محصورة بمسار المجلد الأول `(storage.foldername(name))[1] = auth.uid()::text`.
+- يقوم Express بتحويل الصور المرفوعة إلى `512x512 WebP` مع تجريد EXIF عبر `sharp` وإصدار روابط موقعة مؤقتة (`Signed URL`).
+
+---
+
+## 4. التحقق عبر pgTAP
+
+ملف الاختبارات: `supabase/tests/rls_test.sql` ويغطي 7 اختبارات:
+1. منع القراءة المجهولة للملف الخاص (`is_public = false`).
+2. السماح بالقراءة المجهولة للملف العام (`is_public = true`).
+3. السماح للمالك بقراءة ملفه الخاص.
+4. منع المستخدم من تعديل ملف مستخدم آخر.
+5. السماح للمستخدم بتعديل ملفه الشخصي.
+6. منع المستخدم العادي من قراءة `audit_log`.
+7. إخفاء الحسابات المحذوفة منطقياً (`deleted_at IS NOT NULL`).

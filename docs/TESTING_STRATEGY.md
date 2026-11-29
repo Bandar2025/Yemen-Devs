@@ -1,27 +1,15 @@
-# استراتيجية الاختبارات ومعايير القبول — Testing Strategy
+# استراتيجية الاختبارات ومعايير القبول — Testing Strategy (Phase 2)
 
-## 1. هرم الاختبارات في المرحلة الأولى
-1. **فحص الأنواع الساكن (TypeScript Check)**:
-   - الأمر: `npm run typecheck` (`tsc --noEmit`)
-   - الهدف: التأكد من سلامة الأنواع عبر جميع الطبقات الأربع عشرة والصفحات العشر (تم استخدام `typecheck` بدل `lint` بصدق لأن `typescript-eslint` لا يدعم `typescript 7.0.2` بعد).
-2. **فحص البناء الإنتاجي (Production Build)**:
-   - الأمر: `npm run build` (`vite build`)
-   - الهدف: التأكد من عدم وجود أخطاء تجميع أو مسارات غير محلولة.
-3. **اختبارات الالتزام المعماري والتوجيه وقواعد الأعمال (Automated Tests)**:
-   - الأمر: `npm test` (`tsx --test tests/*.test.ts`)
-   - تغطي فعليًا:
-     - **اختبار نقاء الطبقات الـ 14 (`tests/architecture-layers.test.ts`)**: يفحص جميع المجلدات الـ 14 مقابل مصفوفة اعتماديات صارمة، ويتضمن اختبارات سلبية تتأكد من فشل الفاحص عند وجود مخالفة حقيقية.
-     - **اختبار قواعد الأعمال والتحقق والتطبيق (`tests/domain-usecases.test.ts`)**: اختبار قواعد الفرز والبحث، التحقق من المدخلات، دورة المسودات عبر `IDraftStorageContract`، ووضوح وسم `demo-seed` و`local-session`.
-     - **اختبار التوجيه (`tests/routing.test.ts`)**: اختبار المسارات العشر وتطبيع الروابط والرجوع للرئيسية عند المسارات غير المعروفة.
-4. **الاختبارات البصرية والتجاوب (Manual / Browser Verification)**:
-   - فحص الصفحات العشر على عروض شاشة: هاتف (`390px`)، تابلت (`768px`)، وسطح مكتب (`1440px`).
-   - التحقق من RTL الافتراضي وLTR عند التبديل، والوضع الفاتح والداكن دون تباين مكسور أو تمرير أفقي.
-
----
-
-## 2. معايير قبول المرحلة الأولى (Acceptance Criteria)
-- [ ] نجاح `tsc --noEmit` و`npm run lint` و`npm run build` دون أخطاء.
-- [ ] نجاح جميع اختبارات `tests/architecture-layers.test.ts` و`tests/domain-usecases.test.ts`.
-- [ ] عمل جميع الروابط العشرة وتباين وظائف الصفحات العشر فعليًا.
-- [ ] وضوح إشارات Demo وعدم وجود أي مصادقة وهمية أو بيانات محفوظة على خادم.
-- [ ] التوافق البصري في RTL/LTR والوضعين الفاتح والداكن عبر الهاتف والتابلت والكمبيوتر.
+## 1. هرم الاختبارات المعتمد
+1. **فحص الأنواع الساكن (`npm run typecheck`)**: `tsc --noEmit` عبر TypeScript `~5.9.3`.
+2. **فحص الجودة والمعمارية (`npm run lint`)**: ESLint v9+ مع قيود فرض فصل الطبقات الـ 14، ومنع `localStorage` خارج `13-persistence`/`01-device-platform`، ومنع الفئات الفيزيائية (`ml-`/`mr-`/`pl-`/`pr-`/`left-`/`right-`) في الواجهة.
+3. **اختبارات الوحدة والمعمارية (`npm test`)**:
+   - `tests/architecture-layers.test.ts`: فحص اتجاهات الاستيراد لجميع الطبقات الـ 14 والتأكد من حصر `@supabase/supabase-js` داخل `12-data-adapters/server/` فقط.
+   - `tests/routing.test.ts`: اختبار المسارات الـ 10 الأساسية.
+   - `tests/domain-usecases.test.ts`: اختبارات حالات الاستخدام للمجتمع.
+   - `tests/auth-profile.test.ts`: اختبارات Zod، Magic Bytes، `AuthUseCases`، `ProfileUseCases`، مسودات السيرة الذاتية، واختبار تكامل Supabase المشروط (`skip` تلقائياً عند غياب بيئة Supabase المحلية).
+4. **اختبارات E2E عبر المتصفح (`npm run test:e2e`)**:
+   - `e2e/navigation.spec.ts`, `e2e/direction.spec.ts`, `e2e/theme.spec.ts`.
+   - `e2e/auth-profile.spec.ts`: التوجيه عند عدم المصادقة، `404` للملفات الخاصة، دورة التسجيل والتفعيل والدخول وتعديل الملف وثبات الجلسة بعد إعادة التحميل وخلو `localStorage` من JWT، والتحقق من `429` Rate Limiting.
+5. **اختبارات قاعدة البيانات RLS (`supabase/tests/rls_test.sql`)**:
+   - 7 اختبارات pgTAP تُشغّل عبر `supabase test db` في بيئة تحتوي على Supabase CLI وDocker/PostgreSQL محلي.

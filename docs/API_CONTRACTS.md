@@ -1,28 +1,31 @@
-# عقود الواجهات البرمجية — API Contracts & Repository Interfaces
+# عقود الواجهات البرمجية — API Contracts & Repository Interfaces (Phase 2)
 
-> **ملاحظة المرحلة الأولى:** في هذه المرحلة لا توجد نقاط نهاية API خلفية فعّالة (`/api/*`). يحدد هذا المستند عقود طبقة `11-repository-contracts` المطبقة حاليًا داخل التطبيق، وعقود الواجهات المستقبلية للمرحلتين 2 و3.
-
----
-
-## 1. عقود المستودعات الحالية (Layer 11: `ICommunityRepository`)
-تلتزم جميع الصفحات وحالات الاستخدام بهذه العقود بصرف النظر عن مصدر البيانات:
-- `getSnapshot()`: يعيد حزمة البيانات الأولية المصنفة بوضوح كـ `source: 'demo-seed'` في المرحلة الأولى.
-- `getPosts(filter)`: استعلام المنشورات والنقاشات والأسئلة.
-- `getProjects(filter)`: استعلام معرض المشاريع.
-- `getTools(filter)`: استعلام مكتبة الأدوات.
-- `getAiUpdates(filter)`: استعلام مستجدات الذكاء الاصطناعي.
-- `getGroups(filter)`: استعلام المجموعات التقنية.
-- `getLearningResources(filter)`: استعلام مسارات التعلم.
-- `getMembers(filter)`: استعلام دليل الأعضاء والملف الشخصي التجريبي.
+## 1. عقود المستودعات في الطبقة 11 (`src/layers/11-repository-contracts`)
+- `IAuthContract`: التسجيل، تسجيل الدخول، التحقق من البريد، تجديد الجلسة، استعادة كلمة المرور، تغيير كلمة المرور والبريد، الجلسات النشطة، وحذف الحساب منطقياً.
+- `IProfileRepository`: قراءة الملف العام/الخاص (`getByUsername`, `getById`)، التحديث الآمن (`updateProfile`)، ورفع الصورة الثنائية (`uploadAvatarBinary`).
+- `IBioDraftStorageContract`: حفظ وقراءة ومسح مسودة النبذة التعريفية محلياً عند انقطاع الشبكة.
+- `IAuditLoggerContract`: تسجيل أحداث الأمان والتدقيق.
 
 ---
 
-## 2. العقود المخططة للمرحلتين 2 و3 (Future Express BFF / Supabase Endpoints)
+## 2. نقاط نهاية Express BFF الفعلية (Phase 2)
 
-| المسار المخطط | الطريقة | الغرض | المتطلب الأمني |
+| المسار | الطريقة | الغرض | الضوابط الأمنية |
 | :--- | :--- | :--- | :--- |
-| `/api/v1/health` | `GET` | فحص جاهزية الخادم عند تفعيل BFF | عام |
-| `/api/v1/posts` | `GET / POST` | قراءة الموجز بـ Pagination أو إنشاء منشور | جلسة موثقة + Validation + Rate Limit |
-| `/api/v1/posts/:id/comments` | `GET / POST` | جلب التعليقات وإضافة تعليق | جلسة موثقة + Validation |
-| `/api/v1/posts/:id/reactions` | `PUT` | تبديل تفاعل المستخدم | جلسة موثقة + Unique Constraint |
-| `/api/v1/reports` | `POST` | رفع بلاغ عن مخالفة | جلسة موثقة + Rate Limit |
+| `/api/health` | `GET` | فحص جاهزية الخادم ووضع التشغيل | عام |
+| `/api/auth/register` | `POST` | تسجيل حساب جديد مع تحقق البريد | Zod + Rate Limit `5/min/IP` |
+| `/api/auth/verify-email` | `POST` | تأكيد البريد الإلكتروني | Zod + رمز تفعيل |
+| `/api/auth/login` | `POST` | تسجيل الدخول وإصدار `HttpOnly` cookies | Rate Limit + خطأ موحد `401` |
+| `/api/auth/logout` | `POST` | تسجيل الخروج ومسح الكوكيز | مسح `yd_session` & `yd_refresh` |
+| `/api/auth/refresh` | `POST` | تدوير الجلسة عبر `yd_refresh` | `SameSite=Strict` + مسار مقيد |
+| `/api/auth/me` | `GET` | جلب بيانات المستخدم الحالي | `yd_session` cookie |
+| `/api/auth/reset-request` | `POST` | طلب استعادة كلمة المرور | Rate Limit + استجابة محايدة |
+| `/api/auth/reset-confirm` | `POST` | تعيين كلمة مرور جديدة | Zod password policy |
+| `/api/auth/google` & `/callback` | `GET` | مصادقة Google OAuth عبر الخادم | OAuth code exchange + profile provisioning |
+| `/api/auth/password` | `PATCH` | تغيير كلمة المرور | `yd_session` + تحقق الحالية |
+| `/api/auth/email` | `PATCH` | طلب تغيير البريد الإلكتروني | `yd_session` |
+| `/api/auth/sessions` & `/:id` | `GET / DELETE` | عرض وإنهاء الجلسات النشطة | `yd_session` |
+| `/api/auth/account` | `DELETE` | تعطيل الحساب (`deleted_at`) | `yd_session` + مسح الكوكيز |
+| `/api/profile/:username` | `GET` | عرض الملف الشخصي | `404` موحد للملفات الخاصة/المحذوفة |
+| `/api/profile/me` | `PATCH` | تحديث حقول الملف الشخصي المسموحة | `yd_session` + Whitelist Zod + `30/hr` |
+| `/api/profile/avatar` | `POST` | رفع ومعالجة الصورة الشخصية | Magic Bytes + `sharp` WebP + `5/hr` |

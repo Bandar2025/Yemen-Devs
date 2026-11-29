@@ -1,9 +1,9 @@
 import type { PostKind } from './community';
 
 export interface AccessBoundaryState {
-  readonly mode: 'phase-1-demo-preview';
-  readonly isAuthenticated: false;
-  readonly canPersistToServer: false;
+  readonly mode: 'phase-1-demo-preview' | 'phase-2-supabase-auth';
+  readonly isAuthenticated: boolean;
+  readonly canPersistToServer: boolean;
   readonly previewProfileId: string;
   readonly noticeAr: string;
   readonly noticeEn: string;
