@@ -34,14 +34,14 @@
 # تشغيل بيئة التطوير على المنفذ 3000
 npm run dev
 
-# فحص الأنواع (TypeScript) والـ Lint
-npm run lint
+# فحص أنواع TypeScript (أُعيدت تسميته إلى typecheck بدل lint لعدم دعم typescript-eslint لـ TS 7.0 بعد)
+npm run typecheck
 
 # بناء النسخة الإنتاجية
 npm run build
 
-# تشغيل اختبارات الالتزام المعماري وقواعد الأعمال
-npx tsx --test tests/*.test.ts
+# تشغيل اختبارات الالتزام المعماري والتوجيه وقواعد الأعمال
+npm test
 ```
 
 ---

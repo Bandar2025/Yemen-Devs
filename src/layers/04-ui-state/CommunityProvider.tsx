@@ -5,9 +5,9 @@ import {
   getInitialTheme,
   safeStorage,
 } from '../01-device-platform';
-import type { AccessBoundaryState } from '../06-auth-boundary';
 import { CommunityUseCases } from '../07-application';
 import type {
+  AccessBoundaryState,
   AiUpdate,
   CommentItem,
   CommunityPost,
@@ -21,7 +21,6 @@ import type {
   ThemeMode,
 } from '../08-domain';
 import type { PostDraftInput, ValidationResult } from '../10-validation';
-import { DemoCommunityAdapter } from '../12-data-adapters';
 
 interface CommunityContextValue {
   readonly useCases: CommunityUseCases;
@@ -64,8 +63,10 @@ interface CommunityContextValue {
 
 const CommunityContext = createContext<CommunityContextValue | null>(null);
 
-export const CommunityProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const useCases = useMemo(() => new CommunityUseCases(new DemoCommunityAdapter()), []);
+export const CommunityProvider: React.FC<{
+  readonly useCases: CommunityUseCases;
+  readonly children: React.ReactNode;
+}> = ({ useCases, children }) => {
   const initialSnapshot = useMemo(() => useCases.getInitialSnapshot(), [useCases]);
   const accessBoundary = useMemo(() => useCases.getAccessBoundary(), [useCases]);
 

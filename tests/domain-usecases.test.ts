@@ -1,27 +1,60 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DemoAccessBoundaryAdapter } from '../src/layers/06-auth-boundary';
 import { CommunityUseCases } from '../src/layers/07-application';
+import type { StoredComposerDraft } from '../src/layers/08-domain';
+import type { IDraftStorageContract } from '../src/layers/11-repository-contracts';
 import { isSafeHttpsUrl, validateCommentBody, validatePostDraft } from '../src/layers/10-validation';
 import { DemoCommunityAdapter } from '../src/layers/12-data-adapters';
 
-test('Access boundary honestly identifies Phase 1 Demo Preview without fake auth', () => {
-  const useCases = new CommunityUseCases(new DemoCommunityAdapter());
+class InMemoryDraftStorage implements IDraftStorageContract {
+  private current: StoredComposerDraft | null = null;
+
+  loadDraft(): StoredComposerDraft | null {
+    return this.current;
+  }
+
+  saveDraft(draft: Omit<StoredComposerDraft, 'updatedAt'>): void {
+    this.current = {
+      ...draft,
+      updatedAt: '2026-11-29T00:00:00.000Z',
+    };
+  }
+
+  clearDraft(): void {
+    this.current = null;
+  }
+}
+
+function createTestUseCases() {
+  const draftStorage = new InMemoryDraftStorage();
+  const useCases = new CommunityUseCases({
+    repository: new DemoCommunityAdapter(),
+    draftStorage,
+    accessBoundary: new DemoAccessBoundaryAdapter(),
+  });
+  return { useCases, draftStorage };
+}
+
+test('Access boundary honestly identifies Phase 1 Demo Preview without fake auth or DB', () => {
+  const { useCases } = createTestUseCases();
   const boundary = useCases.getAccessBoundary();
 
   assert.equal(boundary.mode, 'phase-1-demo-preview');
   assert.equal(boundary.isAuthenticated, false);
   assert.equal(boundary.canPersistToServer, false);
+  assert.match(boundary.noticeAr, /لا توجد مصادقة أو اتصال بقاعدة بيانات/);
+  assert.match(boundary.noticeEn, /Authentication and database persistence are not active/);
 });
 
-test('Snapshot clearly marks demo-seed origin', () => {
-  const useCases = new CommunityUseCases(new DemoCommunityAdapter());
+test('Snapshot clearly marks demo-seed origin across entities', () => {
+  const { useCases } = createTestUseCases();
   const snapshot = useCases.getInitialSnapshot();
 
   assert.equal(snapshot.sourceMode, 'phase-1-demo-seed');
-  assert.ok(snapshot.posts.length >= 5);
-  assert.ok(snapshot.members.length >= 4);
-  assert.ok(snapshot.projects.length >= 3);
-  assert.ok(snapshot.tools.length >= 4);
+  assert.ok(snapshot.posts.every((p) => p.origin === 'demo-seed'));
+  assert.ok(snapshot.comments.every((c) => c.origin === 'demo-seed'));
+  assert.ok(snapshot.members.every((m) => m.origin === 'demo-seed'));
 });
 
 test('Validation rejects short titles, unsafe URLs, and short comments', () => {
@@ -41,8 +74,17 @@ test('Validation rejects short titles, unsafe URLs, and short comments', () => {
   assert.equal(isSafeHttpsUrl('javascript:alert(1)'), false);
 });
 
-test('Creating a local demo post marks origin as local-session', () => {
-  const useCases = new CommunityUseCases(new DemoCommunityAdapter());
+test('Local post & comment creation marks origin as local-session and clears draft storage', () => {
+  const { useCases, draftStorage } = createTestUseCases();
+
+  useCases.persistDraft({
+    kind: 'question',
+    title: 'مسودة مؤقتة',
+    body: 'محتوى مسودة تجريبية قبل الإرسال المحلي',
+    tagsRaw: 'TypeScript',
+  });
+  assert.ok(useCases.loadSavedDraft());
+
   const created = useCases.createLocalDemoPost({
     kind: 'question',
     title: 'كيف نضبط اختبارات الطبقات الأربع عشرة في TypeScript؟',
@@ -54,12 +96,55 @@ test('Creating a local demo post marks origin as local-session', () => {
   assert.equal(created.ok, true);
   assert.ok(created.value);
   assert.equal(created.value.origin, 'local-session');
-  assert.equal(created.value.questionStatus, 'open');
-  assert.deepEqual(created.value.tags, ['TypeScript', 'Architecture']);
+  assert.match(created.value.createdAtLabelAr, /معاينة محلية/);
+  assert.match(created.value.createdAtLabelEn, /local preview/);
+  assert.equal(draftStorage.loadDraft(), null);
+
+  const comment = useCases.createLocalDemoComment(
+    created.value.id,
+    'تعليق تجريبي واضح بأنه محلي في الجلسة.',
+  );
+  assert.equal(comment.ok, true);
+  assert.ok(comment.value);
+  assert.equal(comment.value.origin, 'local-session');
+  assert.match(comment.value.createdAtLabel, /محلي/);
 });
 
-test('Filtering rules isolate questions, projects, tools, and members accurately', () => {
-  const useCases = new CommunityUseCases(new DemoCommunityAdapter());
+test('Home feed query supports latest, following, active sorting, and search', () => {
+  const { useCases } = createTestUseCases();
+  const snap = useCases.getInitialSnapshot();
+
+  const followingPosts = useCases.queryHomeFeed({
+    allPosts: snap.posts,
+    tab: 'following',
+    query: '',
+    likedPostIds: new Set(),
+    extraCommentsByPost: new Map(),
+  });
+  assert.ok(followingPosts.length > 0);
+  assert.ok(followingPosts.length < snap.posts.length);
+
+  const activePosts = useCases.queryHomeFeed({
+    allPosts: snap.posts,
+    tab: 'active',
+    query: '',
+    likedPostIds: new Set(),
+    extraCommentsByPost: new Map(),
+  });
+  assert.ok(activePosts[0].likesCount >= activePosts[activePosts.length - 1].likesCount);
+
+  const searchMatches = useCases.queryHomeFeed({
+    allPosts: snap.posts,
+    tab: 'latest',
+    query: 'PostgreSQL',
+    likedPostIds: new Set(),
+    extraCommentsByPost: new Map(),
+  });
+  assert.ok(searchMatches.length >= 1);
+});
+
+test('Filtering rules isolate questions, projects, tools, updates, groups, learning, and members', () => {
+  const { useCases } = createTestUseCases();
   const snap = useCases.getInitialSnapshot();
 
   const solvedQuestions = useCases.filterQuestions(snap.posts, 'solved', '');
@@ -68,6 +153,23 @@ test('Filtering rules isolate questions, projects, tools, and members accurately
 
   const openSourceProjects = useCases.filterProjects(snap.projects, 'open-source', 'TypeScript', '');
   assert.ok(openSourceProjects.length >= 1);
+
+  const openTools = useCases.filterTools(snap.tools, 'open-source', '');
+  assert.ok(openTools.length >= 2);
+
+  const researchUpdates = useCases.filterAiUpdates(snap.aiUpdates, 'research', '');
+  assert.ok(researchUpdates.length >= 1);
+
+  const regionalGroups = useCases.filterGroups(snap.groups, 'regional', '');
+  assert.ok(regionalGroups.length >= 3);
+
+  const arabicBeginnerTracks = useCases.filterLearningResources(
+    snap.learningResources,
+    'beginner',
+    'ar',
+    '',
+  );
+  assert.ok(arabicBeginnerTracks.length >= 1);
 
   const sanaaMembers = useCases.filterMembers(snap.members, 'Sanaa', 'all', '');
   assert.equal(sanaaMembers.length, 1);

@@ -1,10 +1,11 @@
-import { getPhaseOneAccessBoundary, type AccessBoundaryState } from '../06-auth-boundary';
 import type {
+  AccessBoundaryState,
   CommentItem,
   CommunityPost,
   CommunitySnapshot,
   FeedSortTab,
   MemberProfile,
+  StoredComposerDraft,
 } from '../08-domain';
 import {
   buildMemberLookup,
@@ -24,19 +25,27 @@ import {
   type PostDraftInput,
   type ValidationResult,
 } from '../10-validation';
-import type { ICommunityRepository } from '../11-repository-contracts';
-import {
-  clearComposerDraft,
-  loadComposerDraft,
-  saveComposerDraft,
-  type StoredComposerDraft,
-} from '../13-persistence';
+import type {
+  IAccessBoundaryContract,
+  ICommunityRepository,
+  IDraftStorageContract,
+} from '../11-repository-contracts';
+
+export interface CommunityUseCasesDeps {
+  readonly repository: ICommunityRepository;
+  readonly draftStorage: IDraftStorageContract;
+  readonly accessBoundary: IAccessBoundaryContract;
+}
 
 export class CommunityUseCases {
   private readonly repository: ICommunityRepository;
+  private readonly draftStorage: IDraftStorageContract;
+  private readonly accessBoundary: IAccessBoundaryContract;
 
-  constructor(repository: ICommunityRepository) {
-    this.repository = repository;
+  constructor(deps: CommunityUseCasesDeps) {
+    this.repository = deps.repository;
+    this.draftStorage = deps.draftStorage;
+    this.accessBoundary = deps.accessBoundary;
   }
 
   getInitialSnapshot(): CommunitySnapshot {
@@ -44,7 +53,9 @@ export class CommunityUseCases {
   }
 
   getAccessBoundary(): AccessBoundaryState {
-    return getPhaseOneAccessBoundary(this.repository.getSnapshot().previewProfileId);
+    return this.accessBoundary.getAccessBoundary(
+      this.repository.getSnapshot().previewProfileId,
+    );
   }
 
   getMembersMap(): ReadonlyMap<string, MemberProfile> {
@@ -106,7 +117,7 @@ export class CommunityUseCases {
       origin: 'local-session',
     };
 
-    clearComposerDraft();
+    this.draftStorage.clearDraft();
     return { ok: true, errors: [], value: createdPost };
   }
 
@@ -134,15 +145,15 @@ export class CommunityUseCases {
   }
 
   loadSavedDraft(): StoredComposerDraft | null {
-    return loadComposerDraft();
+    return this.draftStorage.loadDraft();
   }
 
   persistDraft(draft: Omit<StoredComposerDraft, 'updatedAt'>): void {
-    saveComposerDraft(draft);
+    this.draftStorage.saveDraft(draft);
   }
 
   clearSavedDraft(): void {
-    clearComposerDraft();
+    this.draftStorage.clearDraft();
   }
 
   readonly filterQuestions = filterQuestions;

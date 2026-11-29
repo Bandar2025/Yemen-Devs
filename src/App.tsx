@@ -1,4 +1,5 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useMemo } from 'react';
+import { createPhaseOneUseCases } from './compositionRoot';
 import { AppShell, HomeFeedPage } from './layers/02-presentation';
 import { SkeletonBlock } from './layers/03-design-system';
 import { CommunityProvider } from './layers/04-ui-state';
@@ -89,8 +90,10 @@ const AppContent: React.FC = () => {
 };
 
 export default function App() {
+  const useCases = useMemo(() => createPhaseOneUseCases(), []);
+
   return (
-    <CommunityProvider>
+    <CommunityProvider useCases={useCases}>
       <AppContent />
     </CommunityProvider>
   );
