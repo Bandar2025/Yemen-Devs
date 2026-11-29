@@ -44,7 +44,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
   const totalComments = post.commentsCount + (extraCommentsCountByPost.get(post.id) ?? 0);
 
   return (
-    <Card as="article" interactive className="space-y-3">
+    <Card as="article" interactive className="space-y-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -56,20 +56,23 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
             <AuthorAvatar name={authorName} size="md" />
           </button>
 
-          <div className="min-w-0">
+          <div className="min-w-0 text-start">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <button
                 type="button"
                 onClick={() => author && inspectMemberProfile(author.id, onNavigate)}
-                className="text-sm font-semibold text-[var(--ydc-text)] hover:text-[var(--ydc-accent-text)] hover:underline cursor-pointer truncate"
+                className="text-sm font-bold text-[var(--ydc-text)] hover:text-[var(--ydc-accent-text)] hover:underline cursor-pointer truncate"
               >
                 {authorName}
               </button>
+              <span aria-hidden="true" className="text-[var(--ydc-text-muted)] text-xs">
+                ·
+              </span>
               <span className="text-[11px] text-[var(--ydc-text-muted)]">
                 {isRtl ? post.createdAtLabelAr : post.createdAtLabelEn}
               </span>
             </div>
-            <p className="text-xs text-[var(--ydc-text-muted)] truncate">
+            <p className="text-xs text-[var(--ydc-text-muted)] truncate mt-0.5">
               {authorSub ? `${authorSub} · ` : ''}
               {isRtl ? post.categoryAr : post.categoryEn} ·{' '}
               <span className="tabular-nums-data">
@@ -79,23 +82,21 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
           </div>
         </div>
 
-        <span className="text-[11px] font-medium text-[var(--ydc-accent-text)] shrink-0">
+        <span className="text-[11px] font-semibold text-[var(--ydc-accent-text)] shrink-0 whitespace-nowrap">
           {post.origin === 'local-session'
             ? isRtl
               ? 'معاينة محلية'
               : 'Local preview'
-            : isRtl
-              ? 'Demo'
-              : 'Demo'}
+            : 'Yemen Devs'}
         </span>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2 text-start">
         <h2 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">
           {post.title}
         </h2>
 
-        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
+        <p className="text-[14.5px] text-[var(--ydc-text-secondary)] leading-[1.75]">
           {expanded ? post.body : post.excerpt}
         </p>
 
@@ -137,7 +138,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
             type="button"
             onClick={() => toggleLikePost(post.id)}
             aria-pressed={isLiked}
-            className={`min-h-[40px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               isLiked
                 ? 'bg-[var(--ydc-accent-soft)] text-[var(--ydc-accent-text)]'
                 : 'text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)]'
@@ -154,7 +155,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
           <button
             type="button"
             onClick={() => setActiveThreadPostId(post.id)}
-            className="min-h-[40px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)] transition-colors cursor-pointer"
+            className="min-h-[40px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)] whitespace-nowrap transition-colors cursor-pointer"
           >
             <MessageSquare className="w-4 h-4" aria-hidden="true" />
             <span className="tabular-nums-data">{totalComments}</span>
@@ -166,7 +167,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
           type="button"
           onClick={() => toggleBookmark(post.id)}
           aria-pressed={isSaved}
-          className={`min-h-[40px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer ${
+          className={`min-h-[40px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             isSaved
               ? 'bg-[var(--ydc-surface-muted)] text-[var(--ydc-text)]'
               : 'text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)]'

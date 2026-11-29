@@ -1,5 +1,6 @@
 import React from 'react';
 import { Menu, X } from 'lucide-react';
+import { BrandLockup } from '../../03-design-system';
 import { useCommunityState } from '../../04-ui-state';
 import { APP_ROUTES } from '../../05-routing';
 import type { RouteId } from '../../08-domain';
@@ -67,7 +68,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               />
             ) : null}
             {renderRouteIcon(route.id, 'w-5 h-5')}
-            <span className="text-[11px] leading-none truncate max-w-full">{tabLabel}</span>
+            <span className="text-[11px] leading-none truncate max-w-full whitespace-nowrap">
+              {tabLabel}
+            </span>
           </button>
         );
       })}
@@ -94,7 +97,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         ) : (
           <Menu className="w-5 h-5" aria-hidden="true" />
         )}
-        <span className="text-[11px] leading-none">{isRtl ? 'المزيد' : 'More'}</span>
+        <span className="text-[11px] leading-none whitespace-nowrap">
+          {isRtl ? 'المزيد' : 'More'}
+        </span>
       </button>
     </nav>
   );
@@ -120,13 +125,16 @@ export const MobileMoreSheet: React.FC<{
       aria-label={isRtl ? 'الأقسام الإضافية' : 'More sections'}
     >
       <div
-        className="w-full rounded-t-2xl bg-[var(--ydc-surface)] border-t border-[var(--ydc-border)] p-4 pb-20 space-y-2 max-h-[80vh] overflow-y-auto"
+        className="w-full rounded-t-2xl bg-[var(--ydc-surface)] border-t border-[var(--ydc-border)] p-4 pb-20 space-y-3 max-h-[80vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1 rounded-full bg-[var(--ydc-border-strong)] mx-auto mb-3" />
-        <p className="text-xs font-semibold text-[var(--ydc-text-muted)] px-2 pb-1">
-          {isRtl ? 'الأقسام الأخرى في الملتقى' : 'Other Community Sections'}
-        </p>
+        <div className="w-10 h-1 rounded-full bg-[var(--ydc-border-strong)] mx-auto" />
+        <div className="px-2 pb-2 border-b border-[var(--ydc-border)] flex items-center justify-between">
+          <BrandLockup size="sm" showSubtitle={false} />
+          <span className="text-[11px] font-medium text-[var(--ydc-text-muted)]">
+            {isRtl ? 'الأقسام الإضافية' : 'More Sections'}
+          </span>
+        </div>
         <div className="grid grid-cols-1 gap-1.5">
           {secondaryRoutes.map((route) => {
             const active = route.id === currentRouteId;

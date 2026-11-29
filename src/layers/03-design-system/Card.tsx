@@ -16,10 +16,12 @@ export const Card: React.FC<CardProps> = ({
 }) => {
   return (
     <Component
-      className={`rounded-xl ydc-card-surface text-[var(--ydc-text)] transition-colors duration-150 ${
-        padded ? 'p-4 sm:p-5' : ''
+      className={`rounded-2xl ydc-card-surface text-[var(--ydc-text)] transition-[border-color,background-color] duration-150 ${
+        padded ? 'p-4 sm:p-6' : ''
       } ${
-        interactive ? 'hover:border-[var(--ydc-border-strong)]' : ''
+        interactive
+          ? 'hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-hover)]/40'
+          : ''
       } ${className}`}
       {...rest}
     >

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpLeft, Cpu, FolderGit2, PenSquare, Send, Wrench, X } from 'lucide-react';
 import {
   AuthorAvatar,
+  BrandMark,
   Button,
   Card,
   DemoNoticeBanner,
@@ -12,7 +13,7 @@ import {
   SkeletonBlock,
   Textarea,
 } from '../../03-design-system';
-import { useCommunityState } from '../../04-ui-state';
+import { useAuth, useCommunityState } from '../../04-ui-state';
 import type { FeedSortTab, PostKind, RouteId } from '../../08-domain';
 import { PostCard } from '../components/PostCard';
 
@@ -34,6 +35,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
     extraCommentsCountByPost,
     submitLocalPost,
   } = useCommunityState();
+  const { session } = useAuth();
 
   const [tab, setTab] = useState<FeedSortTab>('latest');
   const [isTabLoading, setIsTabLoading] = useState(false);
@@ -46,13 +48,15 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
   const [formErrors, setFormErrors] = useState<readonly string[]>([]);
 
   const previewMember = membersById.get(accessBoundary.previewProfileId);
-  const memberName = previewMember
-    ? isRtl
-      ? previewMember.nameAr
-      : previewMember.nameEn
-    : isRtl
-      ? 'طارق الحربي'
-      : 'Tariq Al-Harbi';
+  const memberName = session.isAuthenticated && session.user
+    ? session.user.displayName
+    : previewMember
+      ? isRtl
+        ? previewMember.nameAr
+        : previewMember.nameEn
+      : isRtl
+        ? 'طارق الحربي'
+        : 'Tariq Al-Harbi';
 
   useEffect(() => {
     const saved = useCases.loadSavedDraft();
@@ -127,39 +131,35 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      <DemoNoticeBanner
-        title={isRtl ? 'بيئة المرحلة الأولى (Demo Preview)' : 'Phase 1 UI Preview'}
-        message={isRtl ? accessBoundary.noticeAr : accessBoundary.noticeEn}
-      />
-
+    <div className="space-y-6">
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-8 space-y-5 min-w-0">
-          {/* Calm Member Welcome Header */}
-          <Card as="section" aria-label={isRtl ? 'ترحيب بالعضو' : 'Member Welcome'}>
+          {/* Unified Yemen Devs Brand Welcome Card */}
+          <Card as="section" aria-label={isRtl ? 'هوية وترحيب Yemen Devs' : 'Yemen Devs Welcome'}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <AuthorAvatar name={memberName} size="lg" accent />
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-[var(--ydc-accent-text)]">
-                    {isRtl ? 'أهلاً بك في ملتقى مبرمجي اليمن' : 'Welcome to Yemen Devs'}
+              <div className="flex items-center gap-4 min-w-0">
+                <BrandMark size="lg" />
+                <div className="min-w-0 text-start">
+                  <p className="ydc-font-display text-xs font-bold tracking-wide text-[var(--ydc-accent-text)]" dir="ltr">
+                    YEMEN DEVS · ملتقى مبرمجي اليمن
                   </p>
                   <h2 className="mt-0.5 text-lg sm:text-xl font-bold text-[var(--ydc-text)] truncate">
-                    {isRtl ? `مرحبًا ${memberName}` : `Hello, ${memberName}`}
+                    {isRtl ? `أهلاً بك يا ${memberName}` : `Welcome back, ${memberName}`}
                   </h2>
-                  <p className="text-xs text-[var(--ydc-text-muted)] truncate">
-                    {previewMember
-                      ? isRtl
-                        ? `${previewMember.roleTitleAr} · ${previewMember.cityAr}`
-                        : `${previewMember.roleTitleEn} · ${previewMember.cityEn}`
-                      : ''}
+                  <p className="text-xs text-[var(--ydc-text-muted)] truncate mt-0.5">
+                    {isRtl
+                      ? 'البيت الهندسي للمبرمجين ومهندسي الأنظمة والذكاء الاصطناعي في اليمن والمهجر'
+                      : 'Engineering home for Yemeni software developers, builders, and AI practitioners'}
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button variant="secondary" size="sm" onClick={() => onNavigate('projects')}>
+                  {isRtl ? 'المشاريع' : 'Projects'}
+                </Button>
                 <Button variant="secondary" size="sm" onClick={() => onNavigate('qa')}>
-                  {isRtl ? 'الأسئلة المفتوحة' : 'Open Q&A'}
+                  {isRtl ? 'الأسئلة' : 'Q&A'}
                 </Button>
                 <Button
                   variant="primary"
@@ -173,6 +173,11 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
             </div>
           </Card>
 
+          <DemoNoticeBanner
+            title={isRtl ? 'وضع المعاينة التفاعلية' : 'Interactive Preview'}
+            message={isRtl ? accessBoundary.noticeAr : accessBoundary.noticeEn}
+          />
+
           {/* Smart Expandable Local-Draft Composer */}
           <Card as="section" aria-label={isRtl ? 'إنشاء منشور تجريبي' : 'Create Local Post'}>
             {!composerExpanded ? (
@@ -181,19 +186,19 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                 <button
                   type="button"
                   onClick={() => setComposerExpanded(true)}
-                  className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[var(--ydc-bg)] border border-[var(--ydc-border)] hover:border-[var(--ydc-border-strong)] text-start text-sm text-[var(--ydc-text-muted)] transition-colors cursor-pointer truncate"
+                  className="flex-1 min-h-[42px] px-4 rounded-xl bg-[var(--ydc-bg)] border border-[var(--ydc-border)] hover:border-[var(--ydc-border-strong)] text-start text-sm text-[var(--ydc-text-muted)] transition-colors cursor-pointer truncate"
                 >
                   {isRtl
-                    ? 'شارك فكرة هندسية، تجربة مشروع، أو سؤالًا برمجيًا (معاينة محلية)...'
-                    : 'Share an architecture note, build log, or question (Local preview)...'}
+                    ? 'شارك فكرة هندسية، تجربة مشروع، أو سؤالًا برمجيًا...'
+                    : 'Share an architecture note, build log, or question...'}
                 </button>
               </div>
             ) : (
-              <form onSubmit={handlePublishDemo} className="space-y-3.5">
+              <form onSubmit={handlePublishDemo} className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-bold text-[var(--ydc-text)]">
-                      {isRtl ? 'إنشاء مشاركة (معاينة محلية)' : 'Create Post (Local Preview)'}
+                      {isRtl ? 'إنشاء مشاركة في الملتقى' : 'Create Community Post'}
                     </h3>
                     {draftSavedNotice ? (
                       <span className="text-[11px] font-medium text-[var(--ydc-accent-text)]">
@@ -266,14 +271,14 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                     />
                   </div>
                   <div className="flex items-center justify-end gap-2 shrink-0">
-                    {(title || body || tagsRaw) ? (
+                    {title || body || tagsRaw ? (
                       <Button type="button" variant="ghost" size="sm" onClick={handleClearDraft}>
                         {isRtl ? 'مسح المسودة' : 'Discard'}
                       </Button>
                     ) : null}
                     <Button type="submit" variant="primary" size="md">
                       <Send className="w-4 h-4" aria-hidden="true" />
-                      <span>{isRtl ? 'معاينة النشر محليًا' : 'Preview Locally'}</span>
+                      <span>{isRtl ? 'نشر المعاينة' : 'Publish Preview'}</span>
                     </Button>
                   </div>
                 </div>
@@ -304,7 +309,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                 <button
                   type="button"
                   onClick={() => setGlobalSearch('')}
-                  className="text-[var(--ydc-accent-text)] hover:underline cursor-pointer"
+                  className="text-[var(--ydc-accent-text)] font-medium hover:underline cursor-pointer"
                 >
                   {isRtl ? `مسح فلتر "${globalSearch}"` : `Clear "${globalSearch}"`}
                 </button>
@@ -358,7 +363,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
               <button
                 type="button"
                 onClick={() => onNavigate('projects')}
-                className="text-xs font-medium text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs font-semibold text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <span>{isRtl ? 'الكل' : 'All'}</span>
                 <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
@@ -370,7 +375,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                   key={proj.id}
                   type="button"
                   onClick={() => onNavigate('projects')}
-                  className="w-full text-start py-3 first:pt-3 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
+                  className="w-full text-start py-3.5 first:pt-3.5 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
                 >
                   <p className="text-sm font-semibold text-[var(--ydc-text)]">{proj.name}</p>
                   <p className="mt-1 text-xs text-[var(--ydc-text-secondary)] line-clamp-2 leading-relaxed">
@@ -395,7 +400,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
               <button
                 type="button"
                 onClick={() => onNavigate('tools')}
-                className="text-xs font-medium text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs font-semibold text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <span>{isRtl ? 'تصفح' : 'Browse'}</span>
                 <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
@@ -407,11 +412,12 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                   key={tool.id}
                   type="button"
                   onClick={() => onNavigate('tools')}
-                  className="w-full text-start py-3 first:pt-3 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
+                  className="w-full text-start py-3.5 first:pt-3.5 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
                 >
                   <p className="text-sm font-semibold text-[var(--ydc-text)]">{tool.name}</p>
                   <p className="mt-1 text-xs text-[var(--ydc-text-secondary)]">
-                    {isRtl ? tool.categoryAr : tool.categoryEn} · {isRtl ? tool.bestForAr : tool.bestForEn}
+                    {isRtl ? tool.categoryAr : tool.categoryEn} ·{' '}
+                    {isRtl ? tool.bestForAr : tool.bestForEn}
                   </p>
                 </button>
               ))}
@@ -429,7 +435,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
               <button
                 type="button"
                 onClick={() => onNavigate('ai-updates')}
-                className="text-xs font-medium text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs font-semibold text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <span>{isRtl ? 'المزيد' : 'More'}</span>
                 <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
@@ -441,7 +447,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                   key={upd.id}
                   type="button"
                   onClick={() => onNavigate('ai-updates')}
-                  className="w-full text-start py-3 first:pt-3 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
+                  className="w-full text-start py-3.5 first:pt-3.5 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
                 >
                   <p className="text-sm font-medium text-[var(--ydc-text)] leading-snug">
                     {isRtl ? upd.titleAr : upd.titleEn}

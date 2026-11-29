@@ -1,6 +1,7 @@
 import React from 'react';
-import { PanelRightClose, PanelRightOpen, TerminalSquare } from 'lucide-react';
-import { useCommunityState } from '../../04-ui-state';
+import { PanelRightClose, PanelRightOpen, Settings, ShieldCheck } from 'lucide-react';
+import { BrandLockup, BrandMark } from '../../03-design-system';
+import { useAuth, useCommunityState } from '../../04-ui-state';
 import { APP_ROUTES } from '../../05-routing';
 import type { RouteId, RouteMeta } from '../../08-domain';
 import { renderRouteIcon } from './navIcons';
@@ -8,6 +9,7 @@ import { renderRouteIcon } from './navIcons';
 interface SidebarProps {
   readonly currentRouteId: RouteId;
   readonly onNavigate: (id: RouteId) => void;
+  readonly onNavigatePath?: (path: string) => void;
   readonly collapsed: boolean;
   readonly onToggleCollapse: () => void;
 }
@@ -37,38 +39,29 @@ const SECTION_GROUPS: readonly {
 export const Sidebar: React.FC<SidebarProps> = ({
   currentRouteId,
   onNavigate,
+  onNavigatePath,
   collapsed,
   onToggleCollapse,
 }) => {
   const { isRtl } = useCommunityState();
+  const { session } = useAuth();
   const routesById = new Map<RouteId, RouteMeta>(APP_ROUTES.map((r) => [r.id, r]));
 
   return (
     <aside
       aria-label={isRtl ? 'القائمة الرئيسية' : 'Main Navigation'}
       className={`hidden md:flex flex-col shrink-0 sticky top-0 h-screen bg-[var(--ydc-surface)] logical-sidebar-border transition-[width] duration-200 ${
-        collapsed ? 'w-[76px]' : 'w-[264px]'
+        collapsed ? 'w-[78px]' : 'w-[268px]'
       }`}
     >
       <div className="flex items-center justify-between gap-2 px-4 h-16 border-b border-[var(--ydc-border)]">
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)] rounded-lg"
+          aria-label="Yemen Devs"
+          className="flex items-center min-w-0 text-start cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)] rounded-xl"
         >
-          <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] shrink-0">
-            <TerminalSquare className="w-5 h-5" aria-hidden="true" />
-          </span>
-          {!collapsed ? (
-            <div className="min-w-0">
-              <p className="truncate font-bold text-sm text-[var(--ydc-text)] leading-tight">
-                {isRtl ? 'ملتقى مبرمجي اليمن' : 'Yemen Devs'}
-              </p>
-              <p className="truncate text-[11px] text-[var(--ydc-text-muted)] font-mono-tabular">
-                {isRtl ? 'Yemen Devs' : 'ملتقى مبرمجي اليمن'}
-              </p>
-            </div>
-          ) : null}
+          {collapsed ? <BrandMark size="sm" /> : <BrandLockup size="sm" />}
         </button>
 
         <button
@@ -93,11 +86,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5 no-scrollbar">
         {SECTION_GROUPS.map((group) => (
           <div key={group.titleEn} className="space-y-1">
             {!collapsed ? (
-              <p className="px-3 pb-1 text-[11px] font-semibold text-[var(--ydc-text-muted)]">
+              <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-[var(--ydc-text-muted)] text-start">
                 {isRtl ? group.titleAr : group.titleEn}
               </p>
             ) : null}
@@ -114,14 +107,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onClick={() => onNavigate(route.id)}
                   aria-current={isActive ? 'page' : undefined}
                   title={collapsed ? label : undefined}
-                  className={`w-full min-h-[42px] flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
+                  className={`w-full min-h-[42px] flex items-center gap-3 px-3 py-2 rounded-xl text-[13.5px] transition-[background-color,color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
                     isActive
-                      ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] font-semibold'
+                      ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] font-semibold shadow-xs'
                       : 'text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)] font-medium'
                   } ${collapsed ? 'justify-center px-0' : 'justify-start'}`}
                 >
                   {renderRouteIcon(route.id)}
-                  {!collapsed ? <span className="truncate">{label}</span> : null}
+                  {!collapsed ? <span className="truncate whitespace-nowrap">{label}</span> : null}
                 </button>
               );
             })}
@@ -130,15 +123,51 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {!collapsed ? (
-        <div className="p-4 border-t border-[var(--ydc-border)] text-xs text-[var(--ydc-text-muted)] text-start leading-relaxed">
-          <p className="font-semibold text-[var(--ydc-text-secondary)]">
-            {isRtl ? 'المرحلة الأولى · معاينة واجهة' : 'Phase 1 · UI Preview'}
-          </p>
-          <p className="mt-0.5">
-            {isRtl
-              ? 'بيانات تجريبية معزولة دون حفظ سحابي.'
-              : 'Isolated demo data. No server DB active.'}
-          </p>
+        <div className="p-3.5 border-t border-[var(--ydc-border)]">
+          {onNavigatePath ? (
+            session.isAuthenticated && session.user ? (
+              <button
+                type="button"
+                onClick={() => onNavigatePath('/settings/profile')}
+                className="w-full flex items-center justify-between gap-2 rounded-xl bg-[var(--ydc-surface-muted)]/70 hover:bg-[var(--ydc-surface-muted)] px-3 py-2.5 text-start transition-colors cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[var(--ydc-text)] truncate">
+                    {session.user.displayName}
+                  </p>
+                  <p className="text-[11px] font-mono-tabular text-[var(--ydc-text-muted)] truncate" dir="ltr">
+                    @{session.user.username}
+                  </p>
+                </div>
+                <Settings className="w-4 h-4 text-[var(--ydc-text-muted)] shrink-0" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigatePath('/login')}
+                className="w-full flex items-center gap-2.5 rounded-xl bg-[var(--ydc-surface-muted)]/70 hover:bg-[var(--ydc-surface-muted)] px-3 py-2.5 text-start transition-colors cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[var(--ydc-text)] truncate">
+                    {isRtl ? 'حساب المطور في Yemen Devs' : 'Yemen Devs Account'}
+                  </p>
+                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                    {isRtl ? 'سجّل الدخول لإدارة ملفك المهني' : 'Sign in to manage your profile'}
+                  </p>
+                </div>
+              </button>
+            )
+          ) : (
+            <div className="px-1 text-xs text-[var(--ydc-text-muted)] text-start">
+              <p className="ydc-font-display font-bold text-[var(--ydc-text)]" dir="ltr">
+                Yemen Devs
+              </p>
+              <p className="mt-0.5 text-[11px]">
+                {isRtl ? 'المنصة التقنية للمطورين اليمنيين' : 'Yemeni Engineering Community'}
+              </p>
+            </div>
+          )}
         </div>
       ) : null}
     </aside>

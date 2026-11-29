@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { LogIn, ShieldCheck } from 'lucide-react';
-import { Button, Card, Input, PasswordInput } from '../../../03-design-system';
+import { LogIn } from 'lucide-react';
+import { BrandLockup, Button, Card, Input, PasswordInput } from '../../../03-design-system';
 import { useAuth, useCommunityState } from '../../../04-ui-state';
 
 interface LoginPageProps {
@@ -35,19 +35,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigatePath }) => {
   return (
     <div className="max-w-md mx-auto py-8">
       <Card className="p-6 sm:p-8 flex flex-col gap-5">
-        <div className="flex flex-col gap-1.5 text-start">
-          <div className="inline-flex items-center gap-2 text-[var(--ydc-accent)] text-xs font-semibold">
-            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            <span>{isRtl ? 'بوابة المصادقة الآمنة' : 'Secure Auth Gateway'}</span>
+        <div className="flex flex-col gap-3 text-start">
+          <BrandLockup size="md" />
+          <div>
+            <h2 className="text-xl font-bold text-[var(--ydc-text)]">
+              {isRtl ? 'تسجيل الدخول' : 'Sign In'}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--ydc-text-muted)] leading-relaxed">
+              {isRtl
+                ? 'أدخل بريدك الإلكتروني وكلمة المرور للوصول إلى ملفك الشخصي وإعدادات حسابك.'
+                : 'Enter your email and password to access your developer profile and settings.'}
+            </p>
           </div>
-          <h2 className="text-xl font-bold text-[var(--ydc-text)]">
-            {isRtl ? 'تسجيل الدخول' : 'Sign In'}
-          </h2>
-          <p className="text-xs text-[var(--ydc-text-muted)] leading-relaxed">
-            {isRtl
-              ? 'أدخل بريدك الإلكتروني وكلمة المرور للوصول إلى ملفك الشخصي وإعدادات حسابك.'
-              : 'Enter your email and password to access your developer profile and settings.'}
-          </p>
         </div>
 
         {error ? (

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { UserPlus } from 'lucide-react';
-import { Button, Card, Input, PasswordInput } from '../../../03-design-system';
+import { BrandLockup, Button, Card, Input, PasswordInput } from '../../../03-design-system';
 import { useAuth, useCommunityState } from '../../../04-ui-state';
 
 interface RegisterPageProps {
@@ -45,15 +45,18 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigatePath }) =>
   return (
     <div className="max-w-md mx-auto py-8">
       <Card className="p-6 sm:p-8 flex flex-col gap-5">
-        <div className="flex flex-col gap-1.5 text-start">
-          <h2 className="text-xl font-bold text-[var(--ydc-text)]">
-            {isRtl ? 'إنشاء حساب مطور جديد' : 'Create Developer Account'}
-          </h2>
-          <p className="text-xs text-[var(--ydc-text-muted)] leading-relaxed">
-            {isRtl
-              ? 'أنشئ حسابك في ملتقى مبرمجي اليمن مع تأكيد البريد الإلكتروني.'
-              : 'Create your account with mandatory email verification.'}
-          </p>
+        <div className="flex flex-col gap-3 text-start">
+          <BrandLockup size="md" />
+          <div>
+            <h2 className="text-xl font-bold text-[var(--ydc-text)]">
+              {isRtl ? 'إنشاء حساب مطور جديد' : 'Create Developer Account'}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--ydc-text-muted)] leading-relaxed">
+              {isRtl
+                ? 'أنشئ حسابك في Yemen Devs مع تأكيد البريد الإلكتروني.'
+                : 'Create your Yemen Devs account with mandatory email verification.'}
+            </p>
+          </div>
         </div>
 
         {error ? (

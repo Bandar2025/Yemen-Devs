@@ -31,6 +31,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       <Sidebar
         currentRouteId={currentRoute.id}
         onNavigate={onNavigate}
+        onNavigatePath={onNavigatePath}
         collapsed={tabletCollapsed}
         onToggleCollapse={() => setTabletCollapsed((prev) => !prev)}
       />
