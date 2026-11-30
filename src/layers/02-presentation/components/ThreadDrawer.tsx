@@ -7,17 +7,19 @@ import {
   ErrorAlert,
   Textarea,
 } from '../../03-design-system';
-import { useCommunityState } from '../../04-ui-state';
+import { useCommunityState, useNotifications } from '../../04-ui-state';
 
 export const ThreadDrawer: React.FC = () => {
   const {
     isRtl,
     posts,
+    members,
     activeThreadPostId,
     setActiveThreadPostId,
     getCommentsForPost,
     submitLocalComment,
   } = useCommunityState();
+  const { recordCommentActivity } = useNotifications();
 
   const [commentBody, setCommentBody] = useState('');
   const [errors, setErrors] = useState<readonly string[]>([]);
@@ -36,6 +38,7 @@ export const ThreadDrawer: React.FC = () => {
       setErrors(res.errors);
       return;
     }
+    void recordCommentActivity({ post, commentBody, members });
     setErrors([]);
     setCommentBody('');
   };

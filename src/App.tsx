@@ -1,12 +1,19 @@
 import React, { Suspense, lazy, useEffect, useMemo } from 'react';
 import {
   createAuthUseCases,
+  createNotificationUseCases,
   createPhaseOneUseCases,
   createProfileUseCases,
+  getAppMode,
 } from './compositionRoot';
 import { AppShell, HomeFeedPage } from './layers/02-presentation';
 import { SkeletonBlock } from './layers/03-design-system';
-import { AuthProvider, CommunityProvider, useAuth } from './layers/04-ui-state';
+import {
+  AuthProvider,
+  CommunityProvider,
+  NotificationProvider,
+  useAuth,
+} from './layers/04-ui-state';
 import { useAppRouter, type StandaloneRouteMatch } from './layers/05-routing';
 import type { RouteId } from './layers/08-domain';
 
@@ -182,12 +189,19 @@ export default function App() {
   const useCases = useMemo(() => createPhaseOneUseCases(), []);
   const authUseCases = useMemo(() => createAuthUseCases(), []);
   const profileUseCases = useMemo(() => createProfileUseCases(), []);
+  const notificationUseCases = useMemo(() => createNotificationUseCases(), []);
+  const isDemoMode = getAppMode() === 'demo';
 
   return (
     <AuthProvider authUseCases={authUseCases} profileUseCases={profileUseCases}>
-      <CommunityProvider useCases={useCases}>
-        <AppContent />
-      </CommunityProvider>
+      <NotificationProvider
+        notificationUseCases={notificationUseCases}
+        isDemoMode={isDemoMode}
+      >
+        <CommunityProvider useCases={useCases}>
+          <AppContent />
+        </CommunityProvider>
+      </NotificationProvider>
     </AuthProvider>
   );
 }

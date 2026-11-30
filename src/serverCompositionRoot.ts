@@ -1,13 +1,19 @@
-import { AuthUseCases, ProfileUseCases } from './layers/07-application';
+import {
+  AuthUseCases,
+  NotificationUseCases,
+  ProfileUseCases,
+} from './layers/07-application';
 import type {
   IAuditLoggerContract,
   IAuthContract,
+  INotificationRepository,
   IProfileRepository,
 } from './layers/11-repository-contracts';
 import {
   InMemoryDemoAuthAdapter,
   SupabaseAuditLogger,
   SupabaseAuthAdapter,
+  SupabaseNotificationRepository,
   SupabaseProfileRepository,
 } from './layers/12-data-adapters/server';
 import { LocalStorageBioDraftAdapter } from './layers/13-persistence';
@@ -16,9 +22,11 @@ export interface ServerContainer {
   readonly mode: 'demo' | 'production';
   readonly authContract: IAuthContract;
   readonly profileRepository: IProfileRepository;
+  readonly notificationRepository: INotificationRepository;
   readonly auditLogger: IAuditLoggerContract;
   readonly authUseCases: AuthUseCases;
   readonly profileUseCases: ProfileUseCases;
+  readonly notificationUseCases: NotificationUseCases;
   readonly demoAdapter?: InMemoryDemoAuthAdapter;
 }
 
@@ -64,16 +72,26 @@ export function createServerContainer(): ServerContainer {
       url: url!,
       serviceRoleKey: serviceRoleKey!,
     });
+    const notificationRepository = new SupabaseNotificationRepository({
+      url: url!,
+      anonKey: anonKey!,
+      serviceRoleKey: serviceRoleKey!,
+    });
 
     return {
       mode,
       authContract,
       profileRepository,
+      notificationRepository,
       auditLogger,
       authUseCases: new AuthUseCases({ authContract, auditLogger }),
       profileUseCases: new ProfileUseCases({
         profileRepository,
         bioDraftStorage: new LocalStorageBioDraftAdapter(),
+        auditLogger,
+      }),
+      notificationUseCases: new NotificationUseCases({
+        repository: notificationRepository,
         auditLogger,
       }),
     };
@@ -84,11 +102,16 @@ export function createServerContainer(): ServerContainer {
     mode,
     authContract: demo,
     profileRepository: demo,
+    notificationRepository: demo,
     auditLogger: demo,
     authUseCases: new AuthUseCases({ authContract: demo, auditLogger: demo }),
     profileUseCases: new ProfileUseCases({
       profileRepository: demo,
       bioDraftStorage: new LocalStorageBioDraftAdapter(),
+      auditLogger: demo,
+    }),
+    notificationUseCases: new NotificationUseCases({
+      repository: demo,
       auditLogger: demo,
     }),
     demoAdapter: demo,

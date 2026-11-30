@@ -7,6 +7,8 @@
 import crypto from 'node:crypto';
 import type {
   ActiveSessionItem,
+  CreateNotificationInput,
+  NotificationItem,
   ProfileUpdatePayload,
   UserProfile,
   UserSession,
@@ -18,6 +20,7 @@ import type {
   AvatarBinaryPayload,
   IAuditLoggerContract,
   IAuthContract,
+  INotificationRepository,
   IProfileRepository,
   RefreshSessionResult,
   RegisterResult,
@@ -57,7 +60,7 @@ function hashPassword(password: string): string {
 }
 
 export class InMemoryDemoAuthAdapter
-  implements IAuthContract, IProfileRepository, IAuditLoggerContract
+  implements IAuthContract, IProfileRepository, IAuditLoggerContract, INotificationRepository
 {
   private readonly accounts = new Map<string, DemoAccountRecord>();
   private readonly sessionsByAccess = new Map<string, SessionEntry>();
@@ -65,6 +68,7 @@ export class InMemoryDemoAuthAdapter
   private readonly verificationTokens = new Map<string, string>();
   private readonly resetTokens = new Map<string, string>();
   private readonly avatarBuffers = new Map<string, Uint8Array>();
+  private readonly notifications: NotificationItem[] = [];
   public readonly auditEvents: AuditEventInput[] = [];
 
   constructor() {
@@ -132,6 +136,60 @@ export class InMemoryDemoAuthAdapter
         });
       }
     }
+
+    this.notifications.push(
+      {
+        id: 'notif-seed-1',
+        recipientId: 'demo-user-1',
+        actorId: 'member-demo-2',
+        actorName: 'طارق الصنعاني',
+        actorUsername: 'tariq_sanaa',
+        type: 'comment',
+        titleAr: 'تعليق جديد على منشورك',
+        titleEn: 'New comment on your post',
+        bodyAr: 'أضاف طارق تعليقًا حول بنية الطبقات وفصل قواعد الأعمال.',
+        bodyEn: 'Tariq commented on your clean architecture separation thread.',
+        targetType: 'discussion',
+        targetId: 'post-demo-1',
+        readAt: null,
+        createdAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
+        origin: 'demo-seed',
+      },
+      {
+        id: 'notif-seed-2',
+        recipientId: 'demo-user-1',
+        actorId: 'member-demo-3',
+        actorName: 'سارة باوزير',
+        actorUsername: 'sara_aden',
+        type: 'mention',
+        titleAr: 'إشارة إليك (@yemeni_dev)',
+        titleEn: 'Mentioned you (@yemeni_dev)',
+        bodyAr: 'ذكرت @yemeni_dev في نقاش حول دعم RTL في مكونات التصميم.',
+        bodyEn: 'Mentioned @yemeni_dev in the RTL Design Systems thread.',
+        targetType: 'discussion',
+        targetId: 'post-demo-2',
+        readAt: null,
+        createdAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
+        origin: 'demo-seed',
+      },
+      {
+        id: 'notif-seed-3',
+        recipientId: 'demo-user-1',
+        actorId: 'member-demo-4',
+        actorName: 'عمار الحضرمي',
+        actorUsername: 'ammar_mukalla',
+        type: 'reply',
+        titleAr: 'رد جديد على سؤال تقني',
+        titleEn: 'New reply on a technical question',
+        bodyAr: 'شارك عمار حلاً مقترحًا في نقاش الأداء وتحسين الحزم.',
+        bodyEn: 'Ammar shared a proposed solution in the bundle optimization thread.',
+        targetType: 'question',
+        targetId: 'post-demo-3',
+        readAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+        createdAt: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
+        origin: 'demo-seed',
+      },
+    );
   }
 
   private seedAccount(account: DemoAccountRecord): void {
@@ -490,5 +548,74 @@ export class InMemoryDemoAuthAdapter
 
   async recordEvent(event: AuditEventInput): Promise<void> {
     this.auditEvents.push(event);
+  }
+
+  async listForUser(userId: string): Promise<readonly NotificationItem[]> {
+    return this.notifications
+      .filter((item) => item.recipientId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async markAsRead(userId: string, notificationId: string): Promise<NotificationItem | null> {
+    const idx = this.notifications.findIndex(
+      (item) => item.id === notificationId && item.recipientId === userId,
+    );
+    if (idx === -1) return null;
+    const updated: NotificationItem = {
+      ...this.notifications[idx],
+      readAt: this.notifications[idx].readAt ?? new Date().toISOString(),
+    };
+    this.notifications[idx] = updated;
+    return updated;
+  }
+
+  async markAllAsRead(userId: string): Promise<{ updatedCount: number }> {
+    const now = new Date().toISOString();
+    let updatedCount = 0;
+    for (let i = 0; i < this.notifications.length; i += 1) {
+      if (this.notifications[i].recipientId === userId && !this.notifications[i].readAt) {
+        this.notifications[i] = { ...this.notifications[i], readAt: now };
+        updatedCount += 1;
+      }
+    }
+    return { updatedCount };
+  }
+
+  async createNotification(
+    actor: {
+      readonly id: string;
+      readonly displayName: string;
+      readonly username?: string;
+    },
+    input: CreateNotificationInput,
+  ): Promise<NotificationItem> {
+    let recipientId = input.recipientId;
+    if (!recipientId && input.recipientUsername) {
+      const target = this.findAccountByUsername(input.recipientUsername);
+      recipientId = target?.id;
+    }
+    if (!recipientId) {
+      recipientId = actor.id;
+    }
+
+    const item: NotificationItem = {
+      id: `notif_${crypto.randomUUID()}`,
+      recipientId,
+      actorId: actor.id,
+      actorName: actor.displayName,
+      actorUsername: actor.username ?? null,
+      type: input.type,
+      titleAr: input.titleAr,
+      titleEn: input.titleEn,
+      bodyAr: input.bodyAr,
+      bodyEn: input.bodyEn,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      readAt: null,
+      createdAt: new Date().toISOString(),
+      origin: 'local-session',
+    };
+    this.notifications.unshift(item);
+    return item;
   }
 }

@@ -3,7 +3,9 @@ import type {
   CommentItem,
   CommunityPost,
   CommunitySnapshot,
+  DeveloperProject,
   FeedSortTab,
+  GlobalSearchResults,
   MemberProfile,
   StoredComposerDraft,
 } from '../08-domain';
@@ -17,6 +19,7 @@ import {
   filterProjects,
   filterQuestions,
   filterTools,
+  searchCommunityEntities,
   sortAndFilterFeedPosts,
 } from '../09-business-rules';
 import {
@@ -154,6 +157,23 @@ export class CommunityUseCases {
 
   clearSavedDraft(): void {
     this.draftStorage.clearDraft();
+  }
+
+  searchCommunity(params: {
+    readonly query: string;
+    readonly posts: readonly CommunityPost[];
+    readonly members: readonly MemberProfile[];
+    readonly projects: readonly DeveloperProject[];
+    readonly limitPerGroup?: number;
+  }): GlobalSearchResults {
+    return searchCommunityEntities({
+      query: params.query,
+      posts: params.posts,
+      members: params.members,
+      membersById: this.getMembersMap(),
+      projects: params.projects,
+      limitPerGroup: params.limitPerGroup,
+    });
   }
 
   readonly filterQuestions = filterQuestions;

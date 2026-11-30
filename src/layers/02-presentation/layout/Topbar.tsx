@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Globe, LogIn, Moon, Search, Sun, X } from 'lucide-react';
+import { Globe, LogIn, Moon, Search, Sun } from 'lucide-react';
 import { AuthorAvatar, BrandMark } from '../../03-design-system';
 import { useAuth, useCommunityState } from '../../04-ui-state';
 import type { RouteId, RouteMeta } from '../../08-domain';
+import { GlobalSearchCombobox } from './GlobalSearchCombobox';
+import { NotificationCenter } from './NotificationCenter';
 
 interface TopbarProps {
   readonly currentRoute: RouteMeta;
@@ -42,12 +44,14 @@ export const Topbar: React.FC<TopbarProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
+      const isPaletteShortcut = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k';
+      const isSlashShortcut =
         e.key === '/' &&
         document.activeElement?.tagName !== 'INPUT' &&
         document.activeElement?.tagName !== 'TEXTAREA' &&
-        document.activeElement?.tagName !== 'SELECT'
-      ) {
+        document.activeElement?.tagName !== 'SELECT';
+
+      if (isPaletteShortcut || isSlashShortcut) {
         e.preventDefault();
         if (window.innerWidth < 640) {
           setMobileSearchOpen(true);
@@ -66,35 +70,14 @@ export const Topbar: React.FC<TopbarProps> = ({
   return (
     <header className="sticky top-0 z-30 h-14 sm:h-16 bg-[var(--ydc-surface)]/92 backdrop-blur-md border-b border-[var(--ydc-border)] px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-4">
       {showMobileSearchRow ? (
-        <div className="sm:hidden flex-1 flex items-center gap-2 ydc-route-enter">
-          <div className="relative flex-1 flex items-center">
-            <Search
-              className="w-4 h-4 text-[var(--ydc-text-muted)] absolute start-3 pointer-events-none"
-              aria-hidden="true"
+        <div className="sm:hidden flex-1 flex items-center gap-2 ydc-route-enter min-w-0">
+          <div className="flex-1 min-w-0">
+            <GlobalSearchCombobox
+              onNavigate={onNavigate}
+              mobileOpen
+              onCloseMobile={() => setMobileSearchOpen(false)}
+              inputRef={mobileSearchInputRef}
             />
-            <input
-              ref={mobileSearchInputRef}
-              type="search"
-              value={globalSearch}
-              onChange={(e) => setGlobalSearch(e.target.value)}
-              placeholder={
-                isRtl
-                  ? 'ابحث في المنشورات، المشاريع، الأدوات...'
-                  : 'Search posts, projects, tools...'
-              }
-              aria-label={isRtl ? 'بحث في المنصة' : 'Search platform'}
-              className="w-full min-h-[40px] rounded-xl bg-[var(--ydc-bg)] border border-[var(--ydc-border)] ps-9 pe-9 py-1.5 text-sm text-[var(--ydc-text)] placeholder:text-[var(--ydc-text-muted)] focus:bg-[var(--ydc-surface)] focus:border-[var(--ydc-accent)] focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
-            />
-            {globalSearch ? (
-              <button
-                type="button"
-                onClick={() => setGlobalSearch('')}
-                aria-label={isRtl ? 'مسح البحث' : 'Clear search'}
-                className="absolute end-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            ) : null}
           </div>
           <button
             type="button"
@@ -130,39 +113,7 @@ export const Topbar: React.FC<TopbarProps> = ({
       </div>
 
       <div className="flex-1 max-w-md hidden sm:block">
-        <div className="relative flex items-center">
-          <Search
-            className="w-4 h-4 text-[var(--ydc-text-muted)] absolute start-3.5 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            ref={searchInputRef}
-            type="search"
-            value={globalSearch}
-            onChange={(e) => setGlobalSearch(e.target.value)}
-            placeholder={
-              isRtl
-                ? 'ابحث في المنشورات، المشاريع، الأدوات، الأعضاء...'
-                : 'Search posts, projects, tools, members...'
-            }
-            aria-label={isRtl ? 'بحث في المنصة' : 'Search platform'}
-            className="w-full min-h-[40px] rounded-xl bg-[var(--ydc-bg)] border border-[var(--ydc-border)] ps-10 pe-12 py-1.5 text-sm text-[var(--ydc-text)] placeholder:text-[var(--ydc-text-muted)] transition-[background-color,border-color] duration-150 focus:bg-[var(--ydc-surface)] focus:border-[var(--ydc-accent)] focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
-          />
-          {globalSearch ? (
-            <button
-              type="button"
-              onClick={() => setGlobalSearch('')}
-              aria-label={isRtl ? 'مسح البحث' : 'Clear search'}
-              className="absolute end-2.5 p-1 text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          ) : (
-            <kbd className="hidden lg:inline-flex items-center justify-center absolute end-2.5 px-1.5 py-0.5 text-[10px] font-mono-tabular text-[var(--ydc-text-muted)] bg-[var(--ydc-surface)] border border-[var(--ydc-border)] rounded-md">
-              /
-            </kbd>
-          )}
-        </div>
+        <GlobalSearchCombobox onNavigate={onNavigate} inputRef={searchInputRef} />
       </div>
 
       <div className={`${showMobileSearchRow ? 'hidden sm:flex' : 'flex'} items-center gap-1.5 sm:gap-2 shrink-0`}>
@@ -177,6 +128,8 @@ export const Topbar: React.FC<TopbarProps> = ({
         >
           <Search className="w-4 h-4" aria-hidden="true" />
         </button>
+
+        <NotificationCenter onNavigate={onNavigate} onNavigatePath={onNavigatePath} />
 
         <button
           type="button"

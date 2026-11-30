@@ -2,12 +2,19 @@ import {
   DemoAccessBoundaryAdapter,
   SupabaseAccessBoundaryAdapter,
 } from './layers/06-auth-boundary';
-import { AuthUseCases, CommunityUseCases, ProfileUseCases } from './layers/07-application';
+import {
+  AuthUseCases,
+  CommunityUseCases,
+  NotificationUseCases,
+  ProfileUseCases,
+} from './layers/07-application';
 import {
   ClientAuthAdapter,
+  ClientNotificationAdapter,
   ClientProfileRepository,
   DemoAuthAdapter,
   DemoCommunityAdapter,
+  DemoNotificationAdapter,
   DemoProfileRepository,
 } from './layers/12-data-adapters';
 import {
@@ -71,5 +78,15 @@ export function createProfileUseCases(): ProfileUseCases {
       ? new ClientProfileRepository()
       : new DemoProfileRepository(),
     bioDraftStorage: new LocalStorageBioDraftAdapter(),
+  });
+}
+
+export function createNotificationUseCases(): NotificationUseCases {
+  assertClientEnvReady();
+  const useHttpClient = typeof window !== 'undefined';
+  return new NotificationUseCases({
+    repository: useHttpClient
+      ? new ClientNotificationAdapter()
+      : new DemoNotificationAdapter(),
   });
 }

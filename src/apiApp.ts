@@ -13,6 +13,7 @@ import sharp from 'sharp';
 import {
   changeEmailSchema,
   changePasswordSchema,
+  createNotificationSchema,
   detectImageMimeFromMagicBytes,
   loginSchema,
   MAX_AVATAR_BYTES,
@@ -631,6 +632,124 @@ export function createApiApp(): express.Express {
         res.status(400).json({ ok: false, error: 'تعذر معالجة ملف الصورة المرفوع' });
       }
     });
+  });
+
+  // ── Notification endpoints ──
+  app.get('/api/notifications', async (req: Request, res: Response) => {
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const user = await container.authUseCases.getCurrentUser(accessToken);
+    if (!user || !accessToken) {
+      res.status(401).json({ ok: false, error: 'غير مصرح' });
+      return;
+    }
+
+    try {
+      const result = await container.notificationUseCases.listNotifications(
+        user.id,
+        accessToken,
+      );
+      res.json({ ok: true, data: result });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر تحميل الإشعارات',
+      });
+    }
+  });
+
+  app.post('/api/notifications', async (req: Request, res: Response) => {
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const user = await container.authUseCases.getCurrentUser(accessToken);
+    if (!user || !accessToken) {
+      res.status(401).json({ ok: false, error: 'غير مصرح' });
+      return;
+    }
+
+    const limitCheck = rateLimiter.consume(`notifications:create:${user.id}`, 40, 3_600_000);
+    if (!limitCheck.allowed) {
+      res.setHeader('Retry-After', String(limitCheck.retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        error: 'تم تجاوز الحد المسموح لإرسال الإشعارات في الساعة.',
+      });
+      return;
+    }
+
+    const parsed = createNotificationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'بيانات الإشعار غير صالحة',
+      });
+      return;
+    }
+
+    try {
+      const created = await container.notificationUseCases.createNotification(
+        {
+          id: user.id,
+          displayName: user.displayName,
+          username: user.username,
+        },
+        parsed.data,
+        accessToken,
+      );
+      res.status(201).json({ ok: true, data: created });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر إنشاء الإشعار',
+      });
+    }
+  });
+
+  app.patch('/api/notifications/:id/read', async (req: Request, res: Response) => {
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const user = await container.authUseCases.getCurrentUser(accessToken);
+    if (!user || !accessToken) {
+      res.status(401).json({ ok: false, error: 'غير مصرح' });
+      return;
+    }
+
+    try {
+      const updated = await container.notificationUseCases.markAsRead(
+        user.id,
+        req.params.id,
+        accessToken,
+      );
+      if (!updated) {
+        res.status(404).json({ ok: false, error: 'الإشعار غير موجود' });
+        return;
+      }
+      res.json({ ok: true, data: updated });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر تحديث الإشعار',
+      });
+    }
+  });
+
+  app.post('/api/notifications/read-all', async (req: Request, res: Response) => {
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const user = await container.authUseCases.getCurrentUser(accessToken);
+    if (!user || !accessToken) {
+      res.status(401).json({ ok: false, error: 'غير مصرح' });
+      return;
+    }
+
+    try {
+      const result = await container.notificationUseCases.markAllAsRead(
+        user.id,
+        accessToken,
+      );
+      res.json({ ok: true, data: result });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر تحديث الإشعارات',
+      });
+    }
   });
 
   // Global API error guard

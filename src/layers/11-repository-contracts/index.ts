@@ -4,3 +4,4 @@ export * from './IDraftStorageContract';
 export * from './IAuthContract';
 export * from './IProfileRepository';
 export * from './IAuditLoggerContract';
+export * from './INotificationRepository';
