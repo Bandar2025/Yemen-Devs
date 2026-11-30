@@ -33,17 +33,17 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onNaviga
   };
 
   return (
-    <div className="max-w-md mx-auto py-8">
-      <Card className="p-6 sm:p-8 flex flex-col gap-5">
-        <div className="flex flex-col gap-1.5 text-start">
+    <div className="max-w-md mx-auto py-4 sm:py-6">
+      <Card className="space-y-5">
+        <div className="space-y-1.5 text-start">
           <div className="inline-flex items-center gap-2 text-[var(--ydc-accent)] text-xs font-semibold">
             <KeyRound className="w-4 h-4" aria-hidden="true" />
             <span>{isRtl ? 'استعادة الوصول' : 'Account Recovery'}</span>
           </div>
-          <h2 className="text-xl font-bold text-[var(--ydc-text)]">
+          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
             {isRtl ? 'استعادة كلمة المرور' : 'Forgot Password'}
           </h2>
-          <p className="text-xs text-[var(--ydc-text-muted)]">
+          <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] leading-relaxed">
             {isRtl
               ? 'أدخل بريدك الإلكتروني لإرسال رابط إعادة تعيين كلمة المرور.'
               : 'Enter your email address to receive a password reset link.'}

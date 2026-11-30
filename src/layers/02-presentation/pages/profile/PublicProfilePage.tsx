@@ -52,7 +52,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
 
   if (loading) {
     return (
-      <div className="max-w-2xl mx-auto py-8">
+      <div className="max-w-2xl mx-auto py-4 sm:py-6">
         <SkeletonBlock lines={5} />
       </div>
     );
@@ -60,15 +60,15 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
 
   if (notFound || !profile) {
     return (
-      <div className="max-w-lg mx-auto py-12">
-        <Card className="p-8 text-center flex flex-col items-center gap-3">
+      <div className="max-w-lg mx-auto py-8">
+        <Card className="text-center flex flex-col items-center gap-3.5">
           <span className="text-3xl font-bold font-mono-tabular text-[var(--ydc-text-muted)]">
             404
           </span>
-          <h2 className="text-lg font-bold text-[var(--ydc-text)]">
+          <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)] leading-snug">
             {isRtl ? 'الملف الشخصي غير موجود' : 'Profile Not Found'}
           </h2>
-          <p className="text-xs text-[var(--ydc-text-muted)]">
+          <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] leading-relaxed">
             {isRtl
               ? 'قد يكون الحساب غير موجود أو مضبوطاً كملف شخصي خاص.'
               : 'This profile does not exist or is set to private.'}
@@ -84,8 +84,8 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
   const isOwner = session.user?.id === profile.id;
 
   return (
-    <div className="max-w-2xl mx-auto py-6 flex flex-col gap-5">
-      <Card className="p-6 sm:p-8 flex flex-col gap-5">
+    <div className="max-w-2xl mx-auto py-2 sm:py-4 space-y-6">
+      <Card className="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             {profile.avatarUrl ? (
@@ -129,7 +129,7 @@ export const PublicProfilePage: React.FC<PublicProfilePageProps> = ({
           </p>
         )}
 
-        <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--ydc-text-muted)] pt-2 border-t border-[var(--ydc-border)]">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--ydc-text-muted)] pt-4 border-t border-[var(--ydc-border)]">
           {profile.location ? (
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5" aria-hidden="true" />

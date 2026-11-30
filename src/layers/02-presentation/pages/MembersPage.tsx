@@ -32,12 +32,12 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
           {isRtl ? 'دليل أعضاء ومبرمجي الملتقى' : 'Community Members Directory'}
         </h2>
-        <p className="mt-1 text-sm text-[var(--ydc-text-secondary)]">
+        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
           {isRtl
             ? 'تعرّف على المهندسين والمطورين بحسب المدينة والتخصص وإتاحة التعاون (بيانات Demo).'
             : 'Discover developers by city, specialty, and collaboration readiness (Demo profiles).'}
@@ -97,10 +97,10 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
           }}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
           {filteredMembers.map((member) => (
             <Card key={member.id} as="article" interactive className="flex flex-col justify-between gap-4 min-w-0">
-              <div className="min-w-0">
+              <div className="min-w-0 space-y-3">
                 <div className="flex items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
@@ -111,13 +111,13 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                   </span>
                 </div>
 
-                <div className="mt-3 flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3 min-w-0">
                   <AuthorAvatar
                     name={isRtl ? member.nameAr : member.nameEn}
                     size="md"
                   />
-                  <div className="min-w-0">
-                    <h3 className="text-base font-bold text-[var(--ydc-text)] truncate">
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="text-base font-bold text-[var(--ydc-text)] truncate leading-snug">
                       {isRtl ? member.nameAr : member.nameEn}
                     </h3>
                     <p className="text-xs font-medium text-[var(--ydc-text-secondary)] truncate">
@@ -126,16 +126,16 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                   </div>
                 </div>
 
-                <p className="mt-3 text-sm text-[var(--ydc-text-secondary)] leading-relaxed line-clamp-3">
+                <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7] line-clamp-3">
                   {isRtl ? member.bioAr : member.bioEn}
                 </p>
 
-                <p className="mt-3 text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
+                <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
                   {member.skills.join(' · ')}
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-[var(--ydc-border)] flex items-center justify-between gap-2">
+              <div className="pt-4 border-t border-[var(--ydc-border)] flex items-center justify-between gap-2">
                 <span className="text-xs text-[var(--ydc-text-muted)] tabular-nums-data">
                   {isRtl
                     ? `${member.projectsCount} مشاريع · ${member.answersCount} إجابة`

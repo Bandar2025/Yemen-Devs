@@ -33,12 +33,12 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
           {isRtl ? 'معرض المشاريع والتطبيقات اليمنية' : 'Yemeni Developer Projects Showcase'}
         </h2>
-        <p className="mt-1 text-sm text-[var(--ydc-text-secondary)]">
+        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
           {isRtl
             ? 'استعرض المشاريع البرمجية والأدوات المحلية، وتعرّف على احتياجات المساهمة والتقنيات المستخدمة.'
             : 'Explore open-source software and community prototypes with contributor needs.'}
@@ -91,13 +91,13 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
           }}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
           {filteredProjects.map((proj) => {
             const owner = membersById.get(proj.ownerId);
             const ownerName = owner ? (isRtl ? owner.nameAr : owner.nameEn) : 'Demo';
             return (
-              <Card key={proj.id} as="article" interactive className="flex flex-col justify-between min-w-0">
-                <div className="min-w-0">
+              <Card key={proj.id} as="article" interactive className="flex flex-col justify-between gap-4 min-w-0">
+                <div className="min-w-0 space-y-3">
                   <div className="flex items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
                     <span className="font-medium text-[var(--ydc-accent-text)]">
                       {maturityLabel(proj.maturity)}
@@ -108,16 +108,18 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                     </span>
                   </div>
 
-                  <h3 className="mt-2.5 text-base font-bold text-[var(--ydc-text)]">{proj.name}</h3>
-                  <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-                    {isRtl ? proj.summaryAr : proj.summaryEn}
-                  </p>
+                  <div className="space-y-1.5">
+                    <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">{proj.name}</h3>
+                    <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7]">
+                      {isRtl ? proj.summaryAr : proj.summaryEn}
+                    </p>
+                  </div>
 
-                  <p className="mt-3 text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
+                  <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
                     {proj.stack.join(' · ')}
                   </p>
 
-                  <div className="mt-3 pt-3 border-t border-[var(--ydc-border)] text-xs text-[var(--ydc-text-secondary)] flex items-start gap-2">
+                  <div className="pt-3 border-t border-[var(--ydc-border)] text-xs text-[var(--ydc-text-secondary)] flex items-start gap-2">
                     <Users className="w-4 h-4 shrink-0 text-[var(--ydc-text-muted)] mt-0.5" aria-hidden="true" />
                     <div className="min-w-0">
                       <span className="font-medium text-[var(--ydc-text)]">
@@ -128,7 +130,7 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="pt-4 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => owner && inspectMemberProfile(owner.id, onNavigate)}

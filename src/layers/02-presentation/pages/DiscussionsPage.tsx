@@ -55,13 +55,13 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
+        <div className="space-y-1.5">
+          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
             {isRtl ? 'النقاشات الهندسية والمقترحات المعمارية' : 'Engineering Discussions & RFCs'}
           </h2>
-          <p className="mt-1 text-sm text-[var(--ydc-text-secondary)]">
+          <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
             {isRtl
               ? 'مساحة للحوارات المعمقة حول اختيارات التقنية وهيكلة الأنظمة وتجارب الفرق.'
               : 'Structured technical debates on architecture trade-offs and system design.'}
@@ -89,7 +89,7 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
 
       {composerOpen ? (
         <Card>
-          <form onSubmit={handleCreateDiscussion} className="space-y-3">
+          <form onSubmit={handleCreateDiscussion} className="space-y-4">
             <Input
               id="discussion-title"
               label={isRtl ? 'موضوع النقاش' : 'Discussion Topic'}
@@ -148,7 +148,7 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
           onAction={() => setCategory('all')}
         />
       ) : (
-        <div className="divide-y divide-[var(--ydc-border)] rounded-xl ydc-card-surface overflow-hidden">
+        <div className="divide-y divide-[var(--ydc-border)] rounded-2xl ydc-card-surface overflow-hidden">
           {discussions.map((thread) => {
             const author = membersById.get(thread.authorId);
             const authorName = author ? (isRtl ? author.nameAr : author.nameEn) : 'Demo';
@@ -156,7 +156,7 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
             return (
               <article
                 key={thread.id}
-                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--ydc-surface-hover)] transition-colors"
+                className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--ydc-surface-hover)] transition-colors"
               >
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ydc-text-muted)]">

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Search, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
 import type { RouteId, RouteMeta } from '../../08-domain';
 import { ThreadDrawer } from '../components/ThreadDrawer';
@@ -9,7 +9,13 @@ import { Topbar } from './Topbar';
 
 interface AppShellProps {
   readonly currentRoute: RouteMeta;
-  readonly standaloneLabel?: { readonly labelAr: string; readonly labelEn: string; readonly descriptionAr: string; readonly descriptionEn: string } | null;
+  readonly standaloneLabel?: {
+    readonly labelAr: string;
+    readonly labelEn: string;
+    readonly descriptionAr: string;
+    readonly descriptionEn: string;
+    readonly path?: string;
+  } | null;
   readonly onNavigate: (id: RouteId) => void;
   readonly onNavigatePath?: (path: string) => void;
   readonly children: React.ReactNode;
@@ -22,9 +28,24 @@ export const AppShell: React.FC<AppShellProps> = ({
   onNavigatePath,
   children,
 }) => {
-  const { isRtl, globalSearch, setGlobalSearch, sessionToast, dismissToast } = useCommunityState();
+  const { isRtl, sessionToast, dismissToast } = useCommunityState();
   const [tabletCollapsed, setTabletCollapsed] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+
+  const routeTransitionKey = standaloneLabel?.path ?? currentRoute.id;
+  const isFirstRenderRef = useRef(true);
+
+  useEffect(() => {
+    setMobileMoreOpen(false);
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+    }
+  }, [routeTransitionKey]);
 
   return (
     <div className="min-h-screen flex bg-[var(--ydc-bg)] text-[var(--ydc-text)]">
@@ -44,36 +65,10 @@ export const AppShell: React.FC<AppShellProps> = ({
           onNavigatePath={onNavigatePath}
         />
 
-        {/* Mobile inline search bar (scrolled with content to keep fixed sticky chrome compact) */}
-        <div className="sm:hidden px-3.5 pt-3">
-          <div className="relative flex items-center">
-            <Search
-              className="w-4 h-4 text-[var(--ydc-text-muted)] absolute start-3 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={globalSearch}
-              onChange={(e) => setGlobalSearch(e.target.value)}
-              placeholder={isRtl ? 'ابحث في المنشورات والأدوات...' : 'Search posts, tools...'}
-              aria-label={isRtl ? 'بحث في المنصة' : 'Search platform'}
-              className="w-full min-h-[44px] rounded-xl bg-[var(--ydc-surface)] border border-[var(--ydc-border)] ps-9 pe-9 py-2 text-sm text-[var(--ydc-text)] placeholder:text-[var(--ydc-text-muted)] focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
-            />
-            {globalSearch ? (
-              <button
-                type="button"
-                onClick={() => setGlobalSearch('')}
-                aria-label={isRtl ? 'مسح البحث' : 'Clear search'}
-                className="absolute end-2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[var(--ydc-text-muted)] cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
-        </div>
-
         <main className="flex-1 min-w-0 logical-pad-page pb-24 md:pb-10 max-w-[1240px] w-full mx-auto">
-          {children}
+          <div key={routeTransitionKey} className="ydc-route-enter">
+            {children}
+          </div>
         </main>
       </div>
 

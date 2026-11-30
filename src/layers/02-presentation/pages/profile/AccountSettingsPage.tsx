@@ -46,7 +46,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
 
   if (session.loading || !session.isAuthenticated) {
     return (
-      <div className="max-w-2xl mx-auto py-8">
+      <div className="max-w-2xl mx-auto py-4 sm:py-6">
         <SkeletonBlock lines={6} />
       </div>
     );
@@ -94,13 +94,13 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto py-6 flex flex-col gap-5">
+    <div className="max-w-2xl mx-auto py-2 sm:py-4 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-start">
-          <h2 className="text-xl font-bold text-[var(--ydc-text)]">
+        <div className="text-start space-y-1">
+          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
             {isRtl ? 'إعدادات الحساب والأمان' : 'Account & Security Settings'}
           </h2>
-          <p className="text-xs text-[var(--ydc-text-muted)]">
+          <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)]" dir="ltr">
             {session.user?.email}
           </p>
         </div>
@@ -138,11 +138,11 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
         </div>
       ) : null}
 
-      <Card className="p-6 flex flex-col gap-4">
-        <h3 className="text-base font-semibold text-[var(--ydc-text)] text-start">
+      <Card className="space-y-4">
+        <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] text-start leading-snug">
           {isRtl ? 'تغيير كلمة المرور' : 'Change Password'}
         </h3>
-        <form onSubmit={handlePasswordSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handlePasswordSubmit} className="space-y-4">
           <PasswordInput
             id="account-current-pw"
             label={isRtl ? 'كلمة المرور الحالية' : 'Current Password'}
@@ -163,11 +163,11 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
         </form>
       </Card>
 
-      <Card className="p-6 flex flex-col gap-4">
-        <h3 className="text-base font-semibold text-[var(--ydc-text)] text-start">
+      <Card className="space-y-4">
+        <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] text-start leading-snug">
           {isRtl ? 'تغيير البريد الإلكتروني' : 'Change Email'}
         </h3>
-        <form onSubmit={handleEmailSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleEmailSubmit} className="space-y-4">
           <Input
             id="account-new-email"
             type="email"
@@ -182,11 +182,11 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
         </form>
       </Card>
 
-      <Card className="p-6 flex flex-col gap-4">
-        <h3 className="text-base font-semibold text-[var(--ydc-text)] text-start">
+      <Card className="space-y-4">
+        <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] text-start leading-snug">
           {isRtl ? 'الجلسات النشطة' : 'Active Sessions'}
         </h3>
-        <div className="flex flex-col gap-2">
+        <div className="space-y-2.5">
           {sessions.map((item) => (
             <div
               key={item.id}
@@ -220,8 +220,8 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
         </div>
       </Card>
 
-      <Card className="p-6 border-red-300 dark:border-red-900 flex flex-col gap-3">
-        <h3 className="text-base font-semibold text-red-700 dark:text-red-400 text-start">
+      <Card className="border-red-300 dark:border-red-900 space-y-3">
+        <h3 className="text-base sm:text-[17px] font-bold text-red-700 dark:text-red-400 text-start leading-snug">
           {isRtl ? 'تعطيل الحساب (Soft Delete)' : 'Delete Account'}
         </h3>
         <p className="text-xs text-[var(--ydc-text-muted)] text-start">

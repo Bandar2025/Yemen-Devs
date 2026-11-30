@@ -59,7 +59,7 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <DemoNoticeBanner
         title={isRtl ? 'معاينة الملف الشخصي (بدون مصادقة)' : 'Demo Profile Preview (No Auth Active)'}
         message={
@@ -91,13 +91,13 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                 </span>
               </div>
 
-              <h2 className="text-xl font-bold text-[var(--ydc-text)]">
+              <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
                 {isRtl ? member.nameAr : member.nameEn}
               </h2>
               <p className="text-sm font-medium text-[var(--ydc-accent-text)]">
                 {isRtl ? member.roleTitleAr : member.roleTitleEn}
               </p>
-              <p className="text-sm text-[var(--ydc-text-secondary)] max-w-2xl leading-relaxed">
+              <p className="text-sm text-[var(--ydc-text-secondary)] max-w-2xl leading-[1.7]">
                 {isRtl ? member.bioAr : member.bioEn}
               </p>
 
@@ -167,14 +167,14 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
             description={isRtl ? 'تصفح معرض المشاريع لمشاهدة كافة أعمال المجتمع.' : 'Visit the Projects page to view all builds.'}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
             {memberProjects.map((proj) => (
-              <Card key={proj.id}>
-                <h3 className="text-base font-bold text-[var(--ydc-text)]">{proj.name}</h3>
-                <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)]">
+              <Card key={proj.id} className="space-y-2.5">
+                <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">{proj.name}</h3>
+                <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7]">
                   {isRtl ? proj.summaryAr : proj.summaryEn}
                 </p>
-                <p className="mt-2.5 text-xs font-mono-tabular text-[var(--ydc-text-muted)]">
+                <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)]">
                   {proj.stack.join(' · ')}
                 </p>
               </Card>

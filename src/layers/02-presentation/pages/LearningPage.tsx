@@ -29,12 +29,12 @@ export const LearningPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
           {isRtl ? 'التعلم ومسارات التأهيل الهندسي' : 'Learning Paths & Engineering Resources'}
         </h2>
-        <p className="mt-1 text-sm text-[var(--ydc-text-secondary)]">
+        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
           {isRtl
             ? 'مسارات مركزة بالعربية والإنجليزية لبناء الأساس المعماري وهندسة البيانات.'
             : 'Structured Arabic and English tracks for architecture, databases, and AI engineering.'}
@@ -77,12 +77,12 @@ export const LearningPage: React.FC = () => {
           }}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
           {filtered.map((res) => {
             const done = completedLearningIds.has(res.id);
             return (
               <Card key={res.id} as="article" interactive className="flex flex-col justify-between gap-4 min-w-0">
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
                     <span className="font-medium text-[var(--ydc-accent-text)]">
                       {isRtl ? res.trackAr : res.trackEn} · {levelLabel(res.level)}
@@ -92,15 +92,17 @@ export const LearningPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <h3 className="mt-2.5 text-base font-bold text-[var(--ydc-text)]">
-                    {isRtl ? res.titleAr : res.titleEn}
-                  </h3>
-                  <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-                    {isRtl ? res.summaryAr : res.summaryEn}
-                  </p>
+                  <div className="space-y-1.5">
+                    <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">
+                      {isRtl ? res.titleAr : res.titleEn}
+                    </h3>
+                    <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7]">
+                      {isRtl ? res.summaryAr : res.summaryEn}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="pt-3 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
+                <div className="pt-4 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3 text-xs text-[var(--ydc-text-muted)] tabular-nums-data">
                     <span className="inline-flex items-center gap-1">
                       <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />

@@ -12,7 +12,8 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onNavigate
 
   const initialToken = useMemo(() => {
     if (typeof window === 'undefined') return '';
-    return new URLSearchParams(window.location.search).get('token') ?? '';
+    const params = new URLSearchParams(window.location.search);
+    return params.get('token') ?? params.get('token_hash') ?? '';
   }, []);
 
   const [token, setToken] = useState(initialToken);
@@ -36,9 +37,9 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onNavigate
   };
 
   return (
-    <div className="max-w-md mx-auto py-8">
-      <Card className="p-6 sm:p-8 flex flex-col gap-5">
-        <h2 className="text-xl font-bold text-[var(--ydc-text)] text-start">
+    <div className="max-w-md mx-auto py-4 sm:py-6">
+      <Card className="space-y-5">
+        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] text-start leading-snug">
           {isRtl ? 'تعيين كلمة مرور جديدة' : 'Set New Password'}
         </h2>
 

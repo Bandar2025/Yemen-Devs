@@ -44,7 +44,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
   const totalComments = post.commentsCount + (extraCommentsCountByPost.get(post.id) ?? 0);
 
   return (
-    <Card as="article" interactive className="space-y-3.5">
+    <Card as="article" interactive className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -132,7 +132,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
         ))}
       </div>
 
-      <div className="pt-3 border-t border-[var(--ydc-border)] flex items-center justify-between gap-2">
+      <div className="pt-4 border-t border-[var(--ydc-border)] flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <button
             type="button"

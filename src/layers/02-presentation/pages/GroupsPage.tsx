@@ -16,12 +16,12 @@ export const GroupsPage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
           {isRtl ? 'المجموعات والتجمعات التقنية' : 'Regional Chapters & Tech Guilds'}
         </h2>
-        <p className="mt-1 text-sm text-[var(--ydc-text-secondary)]">
+        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
           {isRtl
             ? 'تجمعات إقليمية في المحافظات اليمنية والمهجر ومسارات تخصصية للتعاون الأسبوعي.'
             : 'Yemeni regional chapters and specialty tracks for collaborative engineering.'}
@@ -47,14 +47,14 @@ export const GroupsPage: React.FC = () => {
           onAction={() => setScope('all')}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
           {filteredGroups.map((group) => {
             const joined = joinedGroupIds.has(group.id);
             const effectiveCount = group.membersCount + (joined ? 1 : 0);
 
             return (
               <Card key={group.id} as="article" interactive className="flex flex-col justify-between gap-4 min-w-0">
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
                     <span className="inline-flex items-center gap-1 font-medium text-[var(--ydc-accent-text)]">
                       <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
@@ -66,15 +66,17 @@ export const GroupsPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <h3 className="mt-2.5 text-base font-bold text-[var(--ydc-text)]">
-                    {isRtl ? group.nameAr : group.nameEn}
-                  </h3>
-                  <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-                    {isRtl ? group.focusAr : group.focusEn}
-                  </p>
+                  <div className="space-y-1.5">
+                    <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">
+                      {isRtl ? group.nameAr : group.nameEn}
+                    </h3>
+                    <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7]">
+                      {isRtl ? group.focusAr : group.focusEn}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="pt-3 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
+                <div className="pt-4 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
                   <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ydc-text-muted)]">
                     <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                     {isRtl ? group.cadenceAr : group.cadenceEn}

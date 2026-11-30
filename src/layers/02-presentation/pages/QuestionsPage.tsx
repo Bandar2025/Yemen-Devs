@@ -87,13 +87,13 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
+        <div className="space-y-1.5">
+          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
             {isRtl ? 'الأسئلة والمشكلات البرمجية' : 'Engineering Q&A & Troubleshooting'}
           </h2>
-          <p className="mt-1 text-sm text-[var(--ydc-text-secondary)]">
+          <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
             {isRtl
               ? 'تتبع المشكلات التقنية مع بيئة التشغيل والحلول المجربة من أعضاء المجتمع.'
               : 'Technical questions paired with runtime environments and verified answers.'}
@@ -108,7 +108,7 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
 
       {askOpen ? (
         <Card>
-          <form onSubmit={handleAsk} className="space-y-3">
+          <form onSubmit={handleAsk} className="space-y-4">
             <Input
               id="qa-title"
               label={isRtl ? 'عنوان المشكلة' : 'Problem Summary'}
@@ -185,7 +185,7 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
             const accepted = comments.find((c) => c.isAcceptedAnswer);
 
             return (
-              <Card key={q.id} as="article" interactive className="min-w-0">
+              <Card key={q.id} as="article" interactive className="min-w-0 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {renderStatusLabel(q.questionStatus)}
                   {q.environmentStack ? (
@@ -195,11 +195,13 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
                   ) : null}
                 </div>
 
-                <h3 className="mt-2.5 text-base font-semibold text-[var(--ydc-text)] leading-snug">{q.title}</h3>
-                <p className="mt-1.5 text-sm text-[var(--ydc-text-secondary)] leading-relaxed">{q.excerpt}</p>
+                <div className="space-y-1.5">
+                  <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">{q.title}</h3>
+                  <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7]">{q.excerpt}</p>
+                </div>
 
                 {accepted ? (
-                  <div className="mt-3 rounded-lg bg-[var(--ydc-success-bg)] px-3.5 py-2.5 text-xs text-[var(--ydc-success-text)] leading-relaxed">
+                  <div className="rounded-xl bg-[var(--ydc-success-bg)] px-4 py-3 text-xs text-[var(--ydc-success-text)] leading-relaxed">
                     <span className="font-semibold">
                       {isRtl ? 'ملخص الحل المعتمد: ' : 'Accepted solution: '}
                     </span>
@@ -207,7 +209,7 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
                   </div>
                 ) : null}
 
-                <div className="mt-4 pt-3 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
+                <div className="pt-4 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs text-[var(--ydc-text-muted)] flex items-center gap-2 min-w-0">
                     <button
                       type="button"

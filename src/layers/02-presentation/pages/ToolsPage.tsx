@@ -21,12 +21,12 @@ export const ToolsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
           {isRtl ? 'مكتبة الأدوات والخدمات التقنية' : 'Developer Tools Library'}
         </h2>
-        <p className="mt-1 text-sm text-[var(--ydc-text-secondary)]">
+        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
           {isRtl
             ? 'دليل منظم للأدوات وقواعد البيانات وخدمات الاختبار المختبرة في المشاريع الحديثة.'
             : 'Structured catalog of databases, auth, testing, and local AI tooling.'}
@@ -60,9 +60,9 @@ export const ToolsPage: React.FC = () => {
               return (
                 <div
                   key={tool.id}
-                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--ydc-surface-hover)] transition-colors"
+                  className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--ydc-surface-hover)] transition-colors"
                 >
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ydc-text-muted)]">
                       <span className="font-medium text-[var(--ydc-accent-text)]">
                         {licenseLabel(tool.license)}

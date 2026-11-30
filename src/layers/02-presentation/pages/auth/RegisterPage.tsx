@@ -43,15 +43,15 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigatePath }) =>
   };
 
   return (
-    <div className="max-w-md mx-auto py-8">
-      <Card className="p-6 sm:p-8 flex flex-col gap-5">
-        <div className="flex flex-col gap-3 text-start">
+    <div className="max-w-md mx-auto py-4 sm:py-6">
+      <Card className="space-y-5">
+        <div className="space-y-3 text-start">
           <BrandLockup size="md" />
-          <div>
-            <h2 className="text-xl font-bold text-[var(--ydc-text)]">
+          <div className="space-y-1">
+            <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
               {isRtl ? 'إنشاء حساب مطور جديد' : 'Create Developer Account'}
             </h2>
-            <p className="mt-1 text-xs text-[var(--ydc-text-muted)] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] leading-relaxed">
               {isRtl
                 ? 'أنشئ حسابك في Yemen Devs مع تأكيد البريد الإلكتروني.'
                 : 'Create your Yemen Devs account with mandatory email verification.'}

@@ -29,12 +29,12 @@ export const AiUpdatesPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
           {isRtl ? 'مستجدات الذكاء الاصطناعي والتقنيات الحديثة' : 'AI & Modern Tech Updates'}
         </h2>
-        <p className="mt-1 text-sm text-[var(--ydc-text-secondary)]">
+        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
           {isRtl
             ? 'متابعة مركزة لإصدارات النماذج مفتوحة المصدر وأبحاث العربية وأدوات الهندسة الذكية.'
             : 'Curated engineering takeaways on open-weight models, Arabic benchmarks, and tooling.'}
@@ -66,7 +66,7 @@ export const AiUpdatesPage: React.FC = () => {
           {filteredUpdates.map((item) => {
             const saved = bookmarkedIds.has(item.id);
             return (
-              <Card key={item.id} as="article" interactive className="min-w-0">
+              <Card key={item.id} as="article" interactive className="min-w-0 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-[var(--ydc-accent-text)]">
@@ -92,13 +92,13 @@ export const AiUpdatesPage: React.FC = () => {
                   </button>
                 </div>
 
-                <h3 className="mt-2 text-base sm:text-lg font-bold text-[var(--ydc-text)]">
+                <h3 className="text-base sm:text-lg font-bold text-[var(--ydc-text)] leading-snug">
                   {isRtl ? item.titleAr : item.titleEn}
                 </h3>
 
-                <div className="mt-3 rounded-lg bg-[var(--ydc-bg)] border border-[var(--ydc-border)] p-3.5 flex items-start gap-2.5">
+                <div className="rounded-xl bg-[var(--ydc-bg)] border border-[var(--ydc-border)] p-4 flex items-start gap-2.5">
                   <Sparkles className="w-4 h-4 text-[var(--ydc-accent-text)] shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
+                  <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7]">
                     <span className="font-semibold text-[var(--ydc-text)]">
                       {isRtl ? 'الخلاصة الهندسية: ' : 'Engineering takeaway: '}
                     </span>
@@ -106,7 +106,7 @@ export const AiUpdatesPage: React.FC = () => {
                   </p>
                 </div>
 
-                <p className="mt-3 text-xs font-mono-tabular text-[var(--ydc-text-muted)]">
+                <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)]">
                   {item.tags.map((t) => `#${t}`).join(' · ')}
                 </p>
               </Card>

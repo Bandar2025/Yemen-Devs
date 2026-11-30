@@ -29,7 +29,14 @@ export function createServerContainer(): ServerContainer {
     const url = process.env.VITE_SUPABASE_URL;
     const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const appUrl = process.env.VITE_APP_URL || 'http://localhost:3000';
+    const appUrl = (
+      process.env.VITE_APP_URL ||
+      (process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+        : '') ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '') ||
+      'http://localhost:3000'
+    ).replace(/\/+$/, '');
 
     const missing: string[] = [];
     if (!url) missing.push('VITE_SUPABASE_URL');

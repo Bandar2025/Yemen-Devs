@@ -52,12 +52,12 @@ export const ThreadDrawer: React.FC = () => {
         className="w-full sm:max-w-lg h-full bg-[var(--ydc-surface)] border-s border-[var(--ydc-border)] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-[var(--ydc-border)]">
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-[var(--ydc-accent-text)]">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-[var(--ydc-border)]">
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs font-medium text-[var(--ydc-accent-text)]">
               {isRtl ? 'معاينة النقاش المحلي' : 'Local Thread Preview'}
             </p>
-            <h2 className="text-sm font-bold text-[var(--ydc-text)] truncate">{post.title}</h2>
+            <h2 className="text-base font-bold text-[var(--ydc-text)] truncate leading-snug">{post.title}</h2>
           </div>
           <button
             type="button"
@@ -69,7 +69,7 @@ export const ThreadDrawer: React.FC = () => {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
           <DemoNoticeBanner
             title={isRtl ? 'تنبيه المرحلة الأولى' : 'Phase 1 Notice'}
             message={
@@ -135,7 +135,7 @@ export const ThreadDrawer: React.FC = () => {
 
         <form
           onSubmit={handleSubmit}
-          className="p-4 border-t border-[var(--ydc-border)] bg-[var(--ydc-surface)] space-y-2.5"
+          className="p-4 sm:p-6 border-t border-[var(--ydc-border)] bg-[var(--ydc-surface)] space-y-3"
         >
           <Textarea
             rows={2}

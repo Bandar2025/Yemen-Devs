@@ -13,7 +13,8 @@ export const VerifyEmailPage: React.FC<VerifyEmailPageProps> = ({ onNavigatePath
 
   const initialToken = useMemo(() => {
     if (typeof window === 'undefined') return '';
-    return new URLSearchParams(window.location.search).get('token') ?? '';
+    const params = new URLSearchParams(window.location.search);
+    return params.get('token') ?? params.get('token_hash') ?? '';
   }, []);
 
   const [token, setToken] = useState(initialToken);
@@ -38,17 +39,17 @@ export const VerifyEmailPage: React.FC<VerifyEmailPageProps> = ({ onNavigatePath
   };
 
   return (
-    <div className="max-w-md mx-auto py-8">
-      <Card className="p-6 sm:p-8 flex flex-col gap-5">
-        <div className="flex flex-col gap-2 text-start">
+    <div className="max-w-md mx-auto py-4 sm:py-6">
+      <Card className="space-y-5">
+        <div className="space-y-1.5 text-start">
           <div className="inline-flex items-center gap-2 text-[var(--ydc-accent)] text-xs font-semibold">
             <MailCheck className="w-4 h-4" aria-hidden="true" />
             <span>{isRtl ? 'التحقق من البريد الإلكتروني' : 'Email Verification'}</span>
           </div>
-          <h2 className="text-xl font-bold text-[var(--ydc-text)]">
+          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
             {isRtl ? 'تأكيد البريد الإلكتروني' : 'Confirm Your Email'}
           </h2>
-          <p className="text-xs text-[var(--ydc-text-muted)] leading-relaxed">
+          <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] leading-relaxed">
             {isRtl
               ? 'أرسلنا رمز التفعيل إلى بريدك الإلكتروني. أدخل الرمز أو اضغط تأكيد لتفعيل الحساب قبل تسجيل الدخول.'
               : 'Enter the verification token sent to your email to activate your account before signing in.'}

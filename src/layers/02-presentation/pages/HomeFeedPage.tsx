@@ -133,20 +133,20 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <div className="xl:col-span-8 space-y-5 min-w-0">
+        <div className="xl:col-span-8 space-y-6 min-w-0">
           {/* Unified Yemen Devs Brand Welcome Card */}
           <Card as="section" aria-label={isRtl ? 'هوية وترحيب Yemen Devs' : 'Yemen Devs Welcome'}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4 min-w-0">
                 <BrandMark size="lg" />
-                <div className="min-w-0 text-start">
+                <div className="min-w-0 text-start space-y-1">
                   <p className="ydc-font-display text-xs font-bold tracking-wide text-[var(--ydc-accent-text)]" dir="ltr">
                     YEMEN DEVS · ملتقى مبرمجي اليمن
                   </p>
-                  <h2 className="mt-0.5 text-lg sm:text-xl font-bold text-[var(--ydc-text)] truncate">
+                  <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] truncate leading-snug">
                     {isRtl ? `أهلاً بك يا ${memberName}` : `Welcome back, ${memberName}`}
                   </h2>
-                  <p className="text-xs text-[var(--ydc-text-muted)] truncate mt-0.5">
+                  <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] truncate leading-relaxed">
                     {isRtl
                       ? 'البيت الهندسي للمبرمجين ومهندسي الأنظمة والذكاء الاصطناعي في اليمن والمهجر'
                       : 'Engineering home for Yemeni software developers, builders, and AI practitioners'}
@@ -350,7 +350,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
         {/* Discovery Rail */}
         <aside
           aria-label={isRtl ? 'بطاقات الاكتشاف السريع' : 'Discovery Rail'}
-          className="xl:col-span-4 space-y-5"
+          className="xl:col-span-4 space-y-6"
         >
           <Card>
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--ydc-border)]">

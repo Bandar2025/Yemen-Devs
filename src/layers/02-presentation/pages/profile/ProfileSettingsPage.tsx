@@ -60,7 +60,7 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
 
   if (session.loading || !session.isAuthenticated) {
     return (
-      <div className="max-w-2xl mx-auto py-8">
+      <div className="max-w-2xl mx-auto py-4 sm:py-6">
         <SkeletonBlock lines={6} />
       </div>
     );
@@ -120,13 +120,13 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto py-6 flex flex-col gap-5">
+    <div className="max-w-2xl mx-auto py-2 sm:py-4 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-start">
-          <h2 className="text-xl font-bold text-[var(--ydc-text)]">
+        <div className="text-start space-y-1">
+          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
             {isRtl ? 'إعدادات الملف الشخصي' : 'Profile Settings'}
           </h2>
-          <p className="text-xs text-[var(--ydc-text-muted)]">
+          <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)]" dir="ltr">
             @{session.user?.username}
           </p>
         </div>
@@ -171,7 +171,7 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
         </div>
       ) : null}
 
-      <Card className="p-6 flex flex-col gap-5">
+      <Card className="space-y-5">
         <FileUploadZone
           label={isRtl ? 'الصورة الشخصية (تُحوّل إلى WebP آمن)' : 'Avatar (Sanitized WebP)'}
           busy={uploadingAvatar}
