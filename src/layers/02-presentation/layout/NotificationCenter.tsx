@@ -75,6 +75,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     loading,
     error,
     isServerSynced,
+    filterByTab,
     refreshNotifications,
     markAsRead,
     markAllAsRead,
@@ -104,17 +105,20 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     };
   }, [open]);
 
-  const filteredItems = useMemo(() => {
-    if (filter === 'unread') {
-      return notifications.filter((item) => item.readAt === null);
-    }
-    if (filter === 'mentions') {
-      return notifications.filter(
-        (item) => item.type === 'mention' || item.type === 'comment' || item.type === 'reply',
-      );
-    }
-    return notifications;
-  }, [filter, notifications]);
+  const tabCounts = useMemo(
+    () => ({
+      all: notifications.length,
+      mentions: filterByTab('mentions').length,
+      comments: filterByTab('comments').length,
+      unread: unreadCount,
+    }),
+    [filterByTab, notifications.length, unreadCount],
+  );
+
+  const filteredItems = useMemo(
+    () => filterByTab(filter),
+    [filter, filterByTab],
+  );
 
   const handleNotificationClick = (item: NotificationItem) => {
     void markAsRead(item.id);
@@ -218,16 +222,22 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             </div>
           </div>
 
-          <div className="px-4 py-2 border-b border-[var(--ydc-border)] bg-[var(--ydc-bg)]/60 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1" role="tablist" aria-label={isRtl ? 'تصفية الإشعارات' : 'Filter notifications'}>
+          <div className="px-3.5 py-2 border-b border-[var(--ydc-border)] bg-[var(--ydc-bg)]/60 flex items-center justify-between gap-2">
+            <div
+              className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0"
+              role="tablist"
+              aria-label={isRtl ? 'تصفية الإشعارات' : 'Filter notifications'}
+            >
               {(
                 [
                   { id: 'all', ar: 'الكل', en: 'All' },
+                  { id: 'mentions', ar: 'الإشارات', en: 'Mentions' },
+                  { id: 'comments', ar: 'التعليقات', en: 'Comments' },
                   { id: 'unread', ar: 'غير مقروءة', en: 'Unread' },
-                  { id: 'mentions', ar: 'التعليقات والإشارات', en: 'Comments & @' },
                 ] as const
               ).map((tab) => {
                 const active = filter === tab.id;
+                const count = tabCounts[tab.id];
                 return (
                   <button
                     key={tab.id}
@@ -235,13 +245,14 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setFilter(tab.id)}
-                    className={`min-h-[30px] px-2.5 rounded-lg text-xs font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                    className={`min-h-[32px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[var(--ydc-surface)] text-[var(--ydc-text)] shadow-xs'
                         : 'text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)]'
                     }`}
                   >
-                    {isRtl ? tab.ar : tab.en}
+                    <span>{isRtl ? tab.ar : tab.en}</span>
+                    <span className="font-mono-tabular text-[11px] opacity-70">{count}</span>
                   </button>
                 );
               })}
@@ -279,7 +290,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   {isRtl ? 'إعادة المحاولة' : 'Retry'}
                 </Button>
               </div>
-            ) : !session.isAuthenticated && accessBoundary.mode === 'supabase-auth' ? (
+            ) : !session.isAuthenticated && accessBoundary.mode === 'phase-2-supabase-auth' ? (
               <div className="p-6 text-center space-y-3">
                 <p className="text-sm font-semibold text-[var(--ydc-text)]">
                   {isRtl ? 'سجّل الدخول لمتابعة إشعاراتك' : 'Sign in to track your notifications'}
@@ -306,12 +317,34 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             ) : filteredItems.length === 0 ? (
               <div className="p-6 text-center space-y-1.5">
                 <p className="text-sm font-semibold text-[var(--ydc-text)]">
-                  {isRtl ? 'لا توجد إشعارات في هذا التصنيف' : 'No notifications here'}
+                  {filter === 'mentions'
+                    ? isRtl
+                      ? 'لا توجد إشارات لك بعد'
+                      : 'No mentions yet'
+                    : filter === 'comments'
+                      ? isRtl
+                        ? 'لا توجد تعليقات أو ردود جديدة'
+                        : 'No comments or replies yet'
+                      : filter === 'unread'
+                        ? isRtl
+                          ? 'تمت قراءة جميع الإشعارات'
+                          : 'All caught up'
+                        : isRtl
+                          ? 'لا توجد إشعارات بعد'
+                          : 'No notifications yet'}
                 </p>
                 <p className="text-xs text-[var(--ydc-text-muted)] leading-relaxed">
-                  {isRtl
-                    ? 'تُعرض هنا التعليقات الجديدة على منشوراتك والإشارات عبر @username.'
-                    : 'Comments on your posts and @username mentions will appear here.'}
+                  {filter === 'mentions'
+                    ? isRtl
+                      ? 'عندما يذكرك أحد عبر @username في نقاش أو تعليق سيظهر هنا.'
+                      : 'When someone mentions you with @username, it will appear here.'
+                    : filter === 'comments'
+                      ? isRtl
+                        ? 'ستظهر هنا التعليقات والردود الجديدة على منشوراتك وأسئلتك.'
+                        : 'New comments and replies on your posts and questions appear here.'
+                      : isRtl
+                        ? 'تُعرض هنا التعليقات الجديدة على منشوراتك والإشارات عبر @username.'
+                        : 'Comments on your posts and @username mentions will appear here.'}
                 </p>
               </div>
             ) : (

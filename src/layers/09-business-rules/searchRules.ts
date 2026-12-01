@@ -138,9 +138,10 @@ export function filterNotifications(
     return items.filter((item) => item.readAt === null);
   }
   if (filter === 'mentions') {
-    return items.filter(
-      (item) => item.type === 'mention' || item.type === 'comment' || item.type === 'reply',
-    );
+    return items.filter((item) => item.type === 'mention');
+  }
+  if (filter === 'comments') {
+    return items.filter((item) => item.type === 'comment' || item.type === 'reply');
   }
   return items;
 }

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DemoAccessBoundaryAdapter } from '../src/layers/06-auth-boundary';
-import { CommunityUseCases } from '../src/layers/07-application';
+import { CommunityUseCases, NotificationUseCases } from '../src/layers/07-application';
 import type { StoredComposerDraft } from '../src/layers/08-domain';
 import type { IDraftStorageContract } from '../src/layers/11-repository-contracts';
 import { isSafeHttpsUrl, validateCommentBody, validatePostDraft } from '../src/layers/10-validation';
-import { DemoCommunityAdapter } from '../src/layers/12-data-adapters';
+import { DemoCommunityAdapter, DemoNotificationAdapter } from '../src/layers/12-data-adapters';
 
 class InMemoryDraftStorage implements IDraftStorageContract {
   private current: StoredComposerDraft | null = null;
@@ -174,4 +174,23 @@ test('Filtering rules isolate questions, projects, tools, updates, groups, learn
   const sanaaMembers = useCases.filterMembers(snap.members, 'Sanaa', 'all', '');
   assert.equal(sanaaMembers.length, 1);
   assert.equal(sanaaMembers[0].cityAr, 'صنعاء');
+});
+
+test('NotificationUseCases filters All, Mentions, Comments, and Unread cleanly', async () => {
+  const notifications = new NotificationUseCases({
+    repository: new DemoNotificationAdapter(),
+  });
+  const { items } = await notifications.listNotifications('demo-user-1');
+  assert.equal(notifications.filterItems(items, 'all').length, items.length);
+
+  const mentions = notifications.filterItems(items, 'mentions');
+  assert.ok(mentions.length >= 1);
+  assert.ok(mentions.every((item) => item.type === 'mention'));
+
+  const comments = notifications.filterItems(items, 'comments');
+  assert.ok(comments.length >= 1);
+  assert.ok(comments.every((item) => item.type === 'comment' || item.type === 'reply'));
+
+  const unread = notifications.filterItems(items, 'unread');
+  assert.ok(unread.every((item) => item.readAt === null));
 });

@@ -11,6 +11,7 @@ import {
   extractMentionHandles,
   type CommunityPost,
   type MemberProfile,
+  type NotificationFilter,
   type NotificationItem,
 } from '../08-domain';
 import { useAuth } from './AuthProvider';
@@ -21,6 +22,7 @@ interface NotificationContextValue {
   readonly loading: boolean;
   readonly error: string | null;
   readonly isServerSynced: boolean;
+  readonly filterByTab: (filter: NotificationFilter) => readonly NotificationItem[];
   readonly refreshNotifications: () => Promise<void>;
   readonly markAsRead: (notificationId: string) => Promise<void>;
   readonly markAllAsRead: () => Promise<void>;
@@ -82,6 +84,7 @@ const INITIAL_DEMO_PREVIEW_NOTIFICATIONS: readonly NotificationItem[] = [
     targetType: 'question',
     targetId: 'post-demo-3',
     readAt: '2026-11-28T19:00:00.000Z',
+    createdAt: '2026-11-28T17:30:00.000Z',
     origin: 'demo-seed',
   },
 ];
@@ -172,6 +175,12 @@ export const NotificationProvider: React.FC<{
 
   const unreadCount = useMemo(
     () => notificationUseCases.countUnread(notifications),
+    [notificationUseCases, notifications],
+  );
+
+  const filterByTab = useCallback(
+    (filter: NotificationFilter): readonly NotificationItem[] =>
+      notificationUseCases.filterItems(notifications, filter),
     [notificationUseCases, notifications],
   );
 
@@ -358,6 +367,7 @@ export const NotificationProvider: React.FC<{
     loading,
     error,
     isServerSynced,
+    filterByTab,
     refreshNotifications,
     markAsRead,
     markAllAsRead,

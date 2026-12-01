@@ -8,7 +8,7 @@ import type { DataOrigin } from './navigation';
 
 export type NotificationType = 'comment' | 'mention' | 'reply' | 'project_star' | 'system';
 export type NotificationTargetType = 'post' | 'discussion' | 'question' | 'project' | 'profile';
-export type NotificationFilter = 'all' | 'unread' | 'mentions';
+export type NotificationFilter = 'all' | 'mentions' | 'comments' | 'unread';
 export type NotificationOrigin = DataOrigin | 'supabase';
 
 export interface NotificationItem {
