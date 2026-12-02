@@ -14,7 +14,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] hover:bg-[var(--ydc-primary-hover)] border border-transparent shadow-xs',
   accent:
-    'bg-[var(--ydc-accent)] text-[#042f2e] hover:bg-[var(--ydc-accent-hover)] hover:text-white border border-transparent shadow-xs',
+    'bg-[var(--ydc-accent)] text-[#042f2e] hover:bg-[var(--ydc-accent-hover)] hover:text-white dark:hover:text-[#042f2e] border border-transparent shadow-xs',
   secondary:
     'bg-[var(--ydc-surface)] text-[var(--ydc-text)] border border-[var(--ydc-border)] hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-muted)] shadow-2xs',
   ghost:

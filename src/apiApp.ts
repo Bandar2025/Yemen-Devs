@@ -779,21 +779,34 @@ export function createApiApp(): express.Express {
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (apiKey) {
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
       try {
         const ai = new GoogleGenAI({ apiKey });
-        const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
-          contents: prompt,
-          config: {
-            systemInstruction:
-              'أنت المرشد التقني المعماري لمنصة Yemen Devs (ملتقى مبرمجي اليمن). مهمتك تقديم استشارات هندسية متقدمة، مراجعة الأكواد، نصائح معمارية الويب وقواعد بيانات PostgreSQL وسياسات RLS وتطبيقات Offline-First. تحدث بلغة عربية تقنية واضحة ومباشرة مع أمثلة كود مدققة.',
-          },
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timeoutHandle = setTimeout(() => {
+            reject(new Error('Gemini request timed out after 8000ms'));
+          }, 8000);
         });
+        const response = await Promise.race([
+          ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+              systemInstruction:
+                'أنت المرشد التقني المعماري لمنصة Yemen Devs (ملتقى مبرمجي اليمن). مهمتك تقديم استشارات هندسية متقدمة، مراجعة الأكواد، نصائح معمارية الويب وقواعد بيانات PostgreSQL وسياسات RLS وتطبيقات Offline-First. تحدث بلغة عربية تقنية واضحة ومباشرة مع أمثلة كود مدققة.',
+            },
+          }),
+          timeoutPromise,
+        ]);
         const reply = response.text || 'عذرًا، لم أتمكن من استخراج إجابة مناسبة في الوقت الحالي.';
         res.json({ ok: true, data: { reply, source: 'gemini' } });
         return;
       } catch (err) {
         console.error('Gemini API call failed, falling back to local expert engine:', err);
+      } finally {
+        if (timeoutHandle !== undefined) {
+          clearTimeout(timeoutHandle);
+        }
       }
     }
 

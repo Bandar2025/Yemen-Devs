@@ -321,7 +321,7 @@ export const InteractiveToolsHub: React.FC = () => {
                 <span
                   aria-label={isRtl ? 'شائع' : 'Popular'}
                   className={`text-[11px] font-semibold shrink-0 ${
-                    isSelected ? 'text-white/85' : 'text-[var(--ydc-accent-text)]'
+                    isSelected ? 'text-[var(--ydc-primary-contrast)]' : 'text-[var(--ydc-accent-text)]'
                   }`}
                 >
                   ★

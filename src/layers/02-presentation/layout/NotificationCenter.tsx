@@ -174,7 +174,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
         {unreadCount > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--ydc-accent)] text-white text-[10px] font-bold font-mono-tabular inline-flex items-center justify-center shadow-xs"
+            className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--ydc-accent-hover)] dark:bg-[var(--ydc-accent)] text-[var(--ydc-primary-contrast)] text-[10px] font-bold font-mono-tabular inline-flex items-center justify-center shadow-xs"
           >
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>

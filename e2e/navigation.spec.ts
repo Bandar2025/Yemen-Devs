@@ -4,30 +4,27 @@ test('navigate through all 10 community pages from sidebar', async ({ page }) =>
   await page.goto('/');
   await expect(page).toHaveTitle(/Yemen Developers Community/i);
 
-  // Define nav button test labels or roles
-  const navItems = [
-    'النقاشات',
-    'الأسئلة',
-    'المشاريع',
-    'الأدوات',
-    'الذكاء الاصطناعي',
-    'المجموعات',
-    'التعلم',
-    'الأعضاء',
-    'الملف الشخصي',
-    'الرئيسية',
+  const sidebarNav = page.locator('aside nav');
+  const navItems: ReadonlyArray<{ readonly label: string; readonly path: string }> = [
+    { label: 'النقاشات', path: '/discussions' },
+    { label: 'الأسئلة والمشكلات', path: '/qa' },
+    { label: 'المشاريع', path: '/projects' },
+    { label: 'مكتبة الأدوات', path: '/tools' },
+    { label: 'الذكاء الاصطناعي والتحديثات', path: '/ai-updates' },
+    { label: 'المجموعات', path: '/groups' },
+    { label: 'التعلم والموارد', path: '/learning' },
+    { label: 'الأعضاء', path: '/members' },
+    { label: 'الملف الشخصي', path: '/profile' },
+    { label: 'الرئيسية', path: '/' },
   ];
 
   for (const item of navItems) {
-    const link = page.getByRole('button', { name: item }).first();
-    if (await link.isVisible()) {
-      await link.click();
-      await page.waitForTimeout(200);
-    }
+    const link = sidebarNav.getByRole('button', { name: item.label, exact: true });
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`${item.path === '/' ? '/$' : item.path}$`));
   }
 
-  // Verify home feed is accessible
-  await page.getByRole('button', { name: 'الرئيسية' }).first().click();
   await expect(page.locator('main')).toBeVisible();
 });
 
