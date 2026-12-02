@@ -6,6 +6,12 @@ import type {
   DeveloperProject,
   LearningResource,
   MemberProfile,
+  CuratedSite,
+  DailyChallenge,
+  InteractiveToolMeta,
+  LanguageGuide,
+  ProjectIdea,
+  RoadmapTrack,
   TechGroup,
   TechTool,
 } from '../08-domain';
@@ -20,4 +26,11 @@ export interface ICommunityRepository {
   getAiUpdates(): readonly AiUpdate[];
   getGroups(): readonly TechGroup[];
   getLearningResources(): readonly LearningResource[];
+  getProjectIdeas?(): readonly ProjectIdea[];
+  getInteractiveTools?(): readonly InteractiveToolMeta[];
+  getLanguageGuides?(): readonly LanguageGuide[];
+  getRoadmapTracks?(): readonly RoadmapTrack[];
+  getDailyChallenges?(): readonly DailyChallenge[];
+  getCuratedSites?(): readonly CuratedSite[];
 }
+

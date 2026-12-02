@@ -10,7 +10,9 @@ import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import sharp from 'sharp';
+import { GoogleGenAI } from '@google/genai';
 import {
+  aiMentorQuerySchema,
   changeEmailSchema,
   changePasswordSchema,
   createNotificationSchema,
@@ -750,6 +752,65 @@ export function createApiApp(): express.Express {
         error: err instanceof Error ? err.message : 'تعذر تحديث الإشعارات',
       });
     }
+  });
+
+  // ── AI Technical Mentor Endpoint ──
+  app.post('/api/ai/mentor', async (req: Request, res: Response) => {
+    const ipCheck = rateLimiter.consume(`mentor:ip:${hashIp(req.ip)}`, 20, 900_000);
+    if (!ipCheck.allowed) {
+      res.setHeader('Retry-After', String(ipCheck.retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        error: 'تم تجاوز الحد المسموح للاستشارات التقنية. يرجى الانتظار قليلاً.',
+      });
+      return;
+    }
+
+    const parsed = aiMentorQuerySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'السؤال غير صالح',
+      });
+      return;
+    }
+
+    const prompt = parsed.data.prompt;
+    const apiKey = process.env.GEMINI_API_KEY;
+
+    if (apiKey) {
+      try {
+        const ai = new GoogleGenAI({ apiKey });
+        const response = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'أنت المرشد التقني المعماري لمنصة Yemen Devs (ملتقى مبرمجي اليمن). مهمتك تقديم استشارات هندسية متقدمة، مراجعة الأكواد، نصائح معمارية الويب وقواعد بيانات PostgreSQL وسياسات RLS وتطبيقات Offline-First. تحدث بلغة عربية تقنية واضحة ومباشرة مع أمثلة كود مدققة.',
+          },
+        });
+        const reply = response.text || 'عذرًا، لم أتمكن من استخراج إجابة مناسبة في الوقت الحالي.';
+        res.json({ ok: true, data: { reply, source: 'gemini' } });
+        return;
+      } catch (err) {
+        console.error('Gemini API call failed, falling back to local expert engine:', err);
+      }
+    }
+
+    // Local Domain Knowledge Engine Fallback
+    const lower = prompt.toLowerCase();
+    let reply = '';
+    if (lower.includes('rls') || lower.includes('policy') || lower.includes('أمان') || lower.includes('security')) {
+      reply = `🛡️ **دليل أمان وتصميم سياسات RLS في PostgreSQL:**\n\n1. **مبدأ الحظر الافتراضي (Default Deny):**\n\`\`\`sql\nALTER TABLE projects ENABLE ROW LEVEL SECURITY;\n\`\`\`\n2. **سياسة القراءة للجميع وسياسة الكتابة للمالك فقط:**\n\`\`\`sql\nCREATE POLICY "public_can_view_projects" ON projects FOR SELECT USING (true);\nCREATE POLICY "owner_can_manage_projects" ON projects FOR ALL TO authenticated USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);\n\`\`\`\n3. **فهرسة حقول التحقق:** تأكد دائمًا من إنشاء Index على \`owner_id\` أو \`user_id\` لمنع فحص كامل الجدول (Full Table Scan).`;
+    } else if (lower.includes('offline') || lower.includes('اتصال') || lower.includes('pwa') || lower.includes('متقطع')) {
+      reply = `⚡ **معمارية تطبيقات الويب للاتصال المتقطع (Offline-First):**\n\n- **التخزين المحلي الأولي (Local-First):** يجب أن يكتب المستخدم دائمًا إلى مخزن المتصفح (IndexedDB / safeStorage) أولاً لضمان عدم فقدان أي مدخلات عند انقطاع الإنترنت.\n- **قوائم الانتظار والمزامنة (Outbox Pattern):** يتم الاحتفاظ بالعمليات المعلقة في طابور محلي ومحاولة إرسالها للخدمة الخلفية بمجرد عودة \`navigator.onLine\`.\n- **حل التعارضات:** استخدام الحقول الزمنية \`updated_at\` أو خوارزميات CRDTs لتسوية الاختلافات بدون تعريض سلامة البيانات للخطر.`;
+    } else if (lower.includes('طبقات') || lower.includes('معمارية') || lower.includes('layer') || lower.includes('architecture')) {
+      reply = `🏛️ **معمارية الطبقات الأربع عشرة (14-Layers Architecture):**\n\n- **عزل النواة (Core Isolation):** طبقات Domain (08) وBusiness Rules (09) وValidation (10) وContracts (11) نقية تمامًا، لا تعتمد على React أو Express أو المتصفح.\n- **فصل العرض عن البيانات:** واجهات React في (02) تستخدم Context Providers في (04) دون التعامل المباشر مع استدعاءات الشبكة الخارجية.\n- **استقرار الاختبارات:** هذه الهيكلية تسمح بتشغيل مئات الاختبارات في أجزاء من الثانية دون الحاجة إلى تشغيل خوادم وهمية.`;
+    } else {
+      reply = `💡 **استشارة مهندس Yemen Devs:**\n\nبناءً على سؤالك حول "${prompt.slice(0, 80)}..."، إليك أهم التوصيات العملية:\n\n1. **التحقق من صحة المدخلات في الطرفين:** استخدم مكتبات مثل Zod في الواجهة والخادم معًا لمطابقة العقود الصارمة ومنع تسرب البيانات الملوثة.\n2. **تقليل حجم حزمة العميل (Bundle Size):** احرص على استخدام dynamic import للواجهات الثقيلة والاعتماد على خطوط وأيقونات SVG محلية.\n3. **عزل الأسرار:** لا تضع أي مفاتيح API خاصة أو كلمات سر في الواجهة الأمامية؛ مرر كل العمليات عبر خادم Express BFF باستخدام جلسات HttpOnly آمنة.`;
+    }
+
+    res.json({ ok: true, data: { reply, source: 'local-knowledge' } });
   });
 
   // Global API error guard

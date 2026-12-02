@@ -1,5 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpLeft, Cpu, FolderGit2, PenSquare, Send, Wrench, X } from 'lucide-react';
+import {
+  ArrowUpLeft,
+  BookOpen,
+  Cpu,
+  FolderGit2,
+  HelpCircle,
+  PenSquare,
+  Rocket,
+  Send,
+  Sparkles,
+  UserPlus,
+  Wrench,
+  X,
+} from 'lucide-react';
 import {
   AuthorAvatar,
   BrandMark,
@@ -17,8 +30,14 @@ import { useAuth, useCommunityState } from '../../04-ui-state';
 import type { FeedSortTab, PostKind, RouteId } from '../../08-domain';
 import { PostCard } from '../components/PostCard';
 
-export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void }> = ({
+interface HomeFeedPageProps {
+  readonly onNavigate: (id: RouteId) => void;
+  readonly onNavigatePath?: (path: string) => void;
+}
+
+export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   onNavigate,
+  onNavigatePath,
 }) => {
   const {
     isRtl,
@@ -57,6 +76,11 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
       : isRtl
         ? 'طارق الحربي'
         : 'Tariq Al-Harbi';
+
+  const openQuestions = useMemo(
+    () => posts.filter((p) => p.kind === 'question' && p.questionStatus === 'open').slice(0, 3),
+    [posts],
+  );
 
   useEffect(() => {
     const saved = useCases.loadSavedDraft();
@@ -134,49 +158,158 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
     <div className="space-y-6">
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-8 space-y-6 min-w-0">
-          {/* Unified Yemen Devs Brand Welcome Card */}
-          <Card as="section" aria-label={isRtl ? 'هوية وترحيب Yemen Devs' : 'Yemen Devs Welcome'}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-4 min-w-0">
-                <BrandMark size="lg" />
-                <div className="min-w-0 text-start space-y-1">
-                  <p className="ydc-font-display text-xs font-bold tracking-wide text-[var(--ydc-accent-text)]" dir="ltr">
-                    YEMEN DEVS · ملتقى مبرمجي اليمن
-                  </p>
-                  <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] truncate leading-snug">
-                    {isRtl ? `أهلاً بك يا ${memberName}` : `Welcome back, ${memberName}`}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] truncate leading-relaxed">
-                    {isRtl
-                      ? 'البيت الهندسي للمبرمجين ومهندسي الأنظمة والذكاء الاصطناعي في اليمن والمهجر'
-                      : 'Engineering home for Yemeni software developers, builders, and AI practitioners'}
-                  </p>
+          {/* Visitor Hero vs Signed-in Member Welcome */}
+          {!session.isAuthenticated ? (
+            <Card as="section" aria-label={isRtl ? 'مقدمة منصة Yemen Devs' : 'Yemen Devs Overview'} className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div className="flex items-start gap-4 min-w-0">
+                  <BrandMark size="lg" />
+                  <div className="min-w-0 text-start space-y-1.5">
+                    <p className="ydc-font-display text-xs font-bold tracking-wide text-[var(--ydc-accent-text)]" dir="ltr">
+                      YEMEN DEVS · ملتقى مبرمجي اليمن والعرب
+                    </p>
+                    <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
+                      {isRtl
+                        ? 'مساحة تجمع المبرمجين اليمنيين والعرب، وتحوّل المعرفة إلى مشاريع'
+                        : 'Where Yemeni & Arab developers turn knowledge into production projects'}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
+                      {isRtl
+                        ? 'منصة هندسية متكاملة تجمع النقاشات التقنية، معرض المشاريع مفتوحة المصدر، خرائط التعلم، ومختبر المطور بالأدوات التفاعلية والمرشد الذكي.'
+                        : 'An integrated engineering platform uniting Q&A discussions, open-source projects, career roadmaps, and an interactive Developer Lab.'}
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <Button variant="secondary" size="sm" onClick={() => onNavigate('projects')}>
-                  {isRtl ? 'المشاريع' : 'Projects'}
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => onNavigate('qa')}>
-                  {isRtl ? 'الأسئلة' : 'Q&A'}
-                </Button>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('projects')}
+                  className="p-3 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface-muted)]/50 hover:bg-[var(--ydc-surface-muted)] text-start transition-colors cursor-pointer space-y-1"
+                >
+                  <FolderGit2 className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
+                  <p className="text-xs font-bold text-[var(--ydc-text)]">
+                    {isRtl ? 'المشاريع والتعاون' : 'Projects'}
+                  </p>
+                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                    {isRtl ? 'انشر مشروعك وساهم' : 'Build & collaborate'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('tools')}
+                  className="p-3 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface-muted)]/50 hover:bg-[var(--ydc-surface-muted)] text-start transition-colors cursor-pointer space-y-1"
+                >
+                  <Wrench className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
+                  <p className="text-xs font-bold text-[var(--ydc-text)]">
+                    {isRtl ? 'مختبر المطور' : 'Developer Lab'}
+                  </p>
+                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                    {isRtl ? '10 أدوات + أفكار + AI' : '10 tools + Idea Lab'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('learning')}
+                  className="p-3 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface-muted)]/50 hover:bg-[var(--ydc-surface-muted)] text-start transition-colors cursor-pointer space-y-1"
+                >
+                  <BookOpen className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
+                  <p className="text-xs font-bold text-[var(--ydc-text)]">
+                    {isRtl ? 'التعلم والخرائط' : 'Learning Hub'}
+                  </p>
+                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                    {isRtl ? 'مسارات وتحديات يومية' : 'Roadmaps & challenges'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('qa')}
+                  className="p-3 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface-muted)]/50 hover:bg-[var(--ydc-surface-muted)] text-start transition-colors cursor-pointer space-y-1"
+                >
+                  <HelpCircle className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
+                  <p className="text-xs font-bold text-[var(--ydc-text)]">
+                    {isRtl ? 'الأسئلة والنقاشات' : 'Q&A & RFCs'}
+                  </p>
+                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                    {isRtl ? 'استشر مجتمع المهندسين' : 'Peer troubleshooting'}
+                  </p>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--ydc-border)]">
+                <div className="flex flex-wrap items-center gap-2">
+                  {onNavigatePath ? (
+                    <Button variant="primary" size="sm" onClick={() => onNavigatePath('/register')}>
+                      <UserPlus className="w-4 h-4" aria-hidden="true" />
+                      <span>{isRtl ? 'انضم للمجتمع' : 'Join Community'}</span>
+                    </Button>
+                  ) : null}
+                  <Button variant="secondary" size="sm" onClick={() => onNavigate('projects')}>
+                    <Rocket className="w-4 h-4" aria-hidden="true" />
+                    <span>{isRtl ? 'استكشف المشاريع' : 'Explore Projects'}</span>
+                  </Button>
+                </div>
+
                 <Button
-                  variant="primary"
+                  variant="ghost"
                   size="sm"
                   onClick={() => setComposerExpanded(true)}
                 >
                   <PenSquare className="w-4 h-4" aria-hidden="true" />
-                  <span>{isRtl ? 'منشور جديد' : 'New Post'}</span>
+                  <span>{isRtl ? 'تجربة النشر السريع' : 'Quick Post Preview'}</span>
                 </Button>
               </div>
-            </div>
-          </Card>
+            </Card>
+          ) : (
+            <Card as="section" aria-label={isRtl ? 'ترحيب العضو' : 'Member Welcome'}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4 min-w-0">
+                  <BrandMark size="lg" />
+                  <div className="min-w-0 text-start space-y-1">
+                    <p className="ydc-font-display text-xs font-bold tracking-wide text-[var(--ydc-accent-text)]" dir="ltr">
+                      YEMEN DEVS · ملتقى مبرمجي اليمن
+                    </p>
+                    <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] truncate leading-snug">
+                      {isRtl ? `أهلاً بك يا ${memberName}` : `Welcome back, ${memberName}`}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] truncate leading-relaxed">
+                      {isRtl
+                        ? 'البيت الهندسي للمبرمجين ومهندسي الأنظمة والذكاء الاصطناعي في اليمن والمهجر'
+                        : 'Engineering home for Yemeni software developers, builders, and AI practitioners'}
+                    </p>
+                  </div>
+                </div>
 
-          <DemoNoticeBanner
-            title={isRtl ? 'وضع المعاينة التفاعلية' : 'Interactive Preview'}
-            message={isRtl ? accessBoundary.noticeAr : accessBoundary.noticeEn}
-          />
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button variant="secondary" size="sm" onClick={() => onNavigate('projects')}>
+                    {isRtl ? 'المشاريع' : 'Projects'}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => onNavigate('tools')}>
+                    {isRtl ? 'المختبر' : 'Lab'}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setComposerExpanded(true)}
+                  >
+                    <PenSquare className="w-4 h-4" aria-hidden="true" />
+                    <span>{isRtl ? 'منشور جديد' : 'New Post'}</span>
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {!session.isAuthenticated ? (
+            <DemoNoticeBanner
+              title={isRtl ? 'وضع المعاينة التفاعلية' : 'Interactive Preview'}
+              message={isRtl ? accessBoundary.noticeAr : accessBoundary.noticeEn}
+            />
+          ) : null}
 
           {/* Smart Expandable Local-Draft Composer */}
           <Card as="section" aria-label={isRtl ? 'إنشاء منشور تجريبي' : 'Create Local Post'}>
@@ -352,6 +485,45 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
           aria-label={isRtl ? 'بطاقات الاكتشاف السريع' : 'Discovery Rail'}
           className="xl:col-span-4 space-y-6"
         >
+          {/* Open Questions Widget */}
+          {openQuestions.length > 0 ? (
+            <Card>
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--ydc-border)]">
+                <div className="flex items-center gap-2">
+                  <HelpCircle className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-[var(--ydc-text)]">
+                    {isRtl ? 'أسئلة بانتظار إجابة' : 'Open Engineering Q&A'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('qa')}
+                  className="text-xs font-semibold text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>{isRtl ? 'الأسئلة' : 'Q&A'}</span>
+                  <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="divide-y divide-[var(--ydc-border)]">
+                {openQuestions.map((q) => (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => onNavigate('qa')}
+                    className="w-full text-start py-3 first:pt-3 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
+                  >
+                    <p className="text-sm font-semibold text-[var(--ydc-text)] line-clamp-2 leading-snug">
+                      {q.title}
+                    </p>
+                    <p className="mt-1 text-[11px] font-mono text-[var(--ydc-text-muted)]">
+                      {q.environmentStack || q.tags.slice(0, 2).join(' · ')}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </Card>
+          ) : null}
+
           <Card>
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--ydc-border)]">
               <div className="flex items-center gap-2">
@@ -381,7 +553,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                   <p className="mt-1 text-xs text-[var(--ydc-text-secondary)] line-clamp-2 leading-relaxed">
                     {isRtl ? proj.summaryAr : proj.summaryEn}
                   </p>
-                  <p className="mt-1.5 text-[11px] text-[var(--ydc-text-muted)] font-mono-tabular">
+                  <p className="mt-1.5 text-[11px] text-[var(--ydc-text-muted)] font-mono-tabular" dir="ltr">
                     {proj.stack.join(' · ')}
                   </p>
                 </button>
@@ -392,9 +564,9 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
           <Card>
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--ydc-border)]">
               <div className="flex items-center gap-2">
-                <Wrench className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
                 <h3 className="text-sm font-bold text-[var(--ydc-text)]">
-                  {isRtl ? 'أدوات من المكتبة' : 'Tools Library Picks'}
+                  {isRtl ? 'أدوات من المختبر' : 'Developer Lab Picks'}
                 </h3>
               </div>
               <button
@@ -402,7 +574,7 @@ export const HomeFeedPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                 onClick={() => onNavigate('tools')}
                 className="text-xs font-semibold text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
-                <span>{isRtl ? 'تصفح' : 'Browse'}</span>
+                <span>{isRtl ? 'المختبر' : 'Lab'}</span>
                 <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>

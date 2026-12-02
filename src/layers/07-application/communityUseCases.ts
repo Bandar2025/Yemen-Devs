@@ -3,10 +3,17 @@ import type {
   CommentItem,
   CommunityPost,
   CommunitySnapshot,
+  CuratedSite,
+  DailyChallenge,
+  DeveloperNote,
   DeveloperProject,
   FeedSortTab,
   GlobalSearchResults,
+  InteractiveToolMeta,
+  LanguageGuide,
   MemberProfile,
+  ProjectIdea,
+  RoadmapTrack,
   StoredComposerDraft,
 } from '../08-domain';
 import {
@@ -14,8 +21,10 @@ import {
   filterAiUpdates,
   filterDiscussions,
   filterGroups,
+  filterInteractiveTools,
   filterLearningResources,
   filterMembers,
+  filterProjectIdeas,
   filterProjects,
   filterQuestions,
   filterTools,
@@ -23,6 +32,9 @@ import {
   sortAndFilterFeedPosts,
 } from '../09-business-rules';
 import {
+  developerNoteSchema,
+  isSafeHttpsUrl,
+  projectCreateSchema,
   validateCommentBody,
   validatePostDraft,
   type PostDraftInput,
@@ -64,6 +76,31 @@ export class CommunityUseCases {
   getMembersMap(): ReadonlyMap<string, MemberProfile> {
     return buildMemberLookup(this.repository.getMembers());
   }
+
+  getProjectIdeas(): readonly ProjectIdea[] {
+    return this.repository.getProjectIdeas?.() ?? [];
+  }
+
+  getInteractiveTools(): readonly InteractiveToolMeta[] {
+    return this.repository.getInteractiveTools?.() ?? [];
+  }
+
+  getLanguageGuides(): readonly LanguageGuide[] {
+    return this.repository.getLanguageGuides?.() ?? [];
+  }
+
+  getRoadmapTracks(): readonly RoadmapTrack[] {
+    return this.repository.getRoadmapTracks?.() ?? [];
+  }
+
+  getDailyChallenges(): readonly DailyChallenge[] {
+    return this.repository.getDailyChallenges?.() ?? [];
+  }
+
+  getCuratedSites(): readonly CuratedSite[] {
+    return this.repository.getCuratedSites?.() ?? [];
+  }
+
 
   queryHomeFeed(params: {
     allPosts: readonly CommunityPost[];
@@ -147,6 +184,80 @@ export class CommunityUseCases {
     return { ok: true, errors: [], value: comment };
   }
 
+  createLocalDemoProject(input: {
+    readonly name: string;
+    readonly summaryAr: string;
+    readonly summaryEn?: string;
+    readonly stackRaw: string;
+    readonly maturity: DeveloperProject['maturity'];
+    readonly contributorsNeededRaw?: string;
+    readonly repoUrl?: string;
+  }): ValidationResult<DeveloperProject> {
+    const parsed = projectCreateSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        errors: parsed.error.issues.map((issue) => issue.message),
+      };
+    }
+
+    const stack = parsed.data.stackRaw
+      .split(/[,،]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    const contributorsNeeded = (parsed.data.contributorsNeededRaw ?? '')
+      .split(/[,،]+/)
+      .map((c) => c.trim())
+      .filter((c) => c.length > 0);
+
+    const created: DeveloperProject = {
+      id: `proj-${Date.now()}`,
+      ownerId: this.repository.getSnapshot().previewProfileId,
+      name: parsed.data.name,
+      summaryAr: parsed.data.summaryAr,
+      summaryEn: parsed.data.summaryEn || parsed.data.summaryAr,
+      stack: stack.length > 0 ? stack : ['TypeScript'],
+      maturity: parsed.data.maturity,
+      contributorsNeeded,
+      starsCount: 1,
+      repoUrl: parsed.data.repoUrl || 'https://github.com/Bandar2025/Yemen-Devs',
+      origin: 'local-session',
+    };
+
+    return { ok: true, errors: [], value: created };
+  }
+
+  createLocalDeveloperNote(input: {
+    readonly title: string;
+    readonly content: string;
+    readonly tagsRaw?: string;
+  }): ValidationResult<DeveloperNote> {
+    const parsed = developerNoteSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        errors: parsed.error.issues.map((issue) => issue.message),
+      };
+    }
+
+    const tags = (parsed.data.tagsRaw ?? '')
+      .split(/[,،\s]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0);
+
+    const note: DeveloperNote = {
+      id: `note-${Date.now()}`,
+      title: parsed.data.title,
+      content: parsed.data.content,
+      tags: tags.length > 0 ? tags : ['ملاحظة'],
+      updatedAtIso: new Date().toISOString(),
+      origin: 'local-session',
+    };
+
+    return { ok: true, errors: [], value: note };
+  }
+
   loadSavedDraft(): StoredComposerDraft | null {
     return this.draftStorage.loadDraft();
   }
@@ -184,4 +295,7 @@ export class CommunityUseCases {
   readonly filterGroups = filterGroups;
   readonly filterLearningResources = filterLearningResources;
   readonly filterMembers = filterMembers;
+  readonly filterProjectIdeas = filterProjectIdeas;
+  readonly filterInteractiveTools = filterInteractiveTools;
+  readonly isSafeHttpsUrl = isSafeHttpsUrl;
 }

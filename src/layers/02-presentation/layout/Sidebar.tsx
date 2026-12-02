@@ -22,16 +22,21 @@ const SECTION_GROUPS: readonly {
   {
     titleAr: 'المجتمع',
     titleEn: 'Community',
-    ids: ['home', 'discussions', 'qa', 'projects'],
+    ids: ['home', 'discussions', 'qa', 'groups'],
   },
   {
-    titleAr: 'المعرفة والأدوات',
-    titleEn: 'Knowledge',
-    ids: ['tools', 'ai-updates', 'groups', 'learning'],
+    titleAr: 'البناء والتعلم',
+    titleEn: 'Build & Learn',
+    ids: ['projects', 'learning'],
   },
   {
-    titleAr: 'الأعضاء',
-    titleEn: 'People',
+    titleAr: 'مختبر المطور والذكاء',
+    titleEn: 'Lab & AI',
+    ids: ['tools', 'ai-updates'],
+  },
+  {
+    titleAr: 'الأعضاء ومساحتي',
+    titleEn: 'Members & Space',
     ids: ['members', 'profile'],
   },
 ];

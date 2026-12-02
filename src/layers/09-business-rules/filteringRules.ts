@@ -3,14 +3,19 @@ import type {
   AiUpdateImpact,
   DeveloperProject,
   GroupScope,
+  IdeaDifficulty,
+  IdeaDomain,
+  InteractiveToolMeta,
   LearningLevel,
   LearningResource,
   MemberAvailability,
   MemberProfile,
+  ProjectIdea,
   ProjectMaturity,
   QuestionStatus,
   TechGroup,
   TechTool,
+  ToolCategory,
   ToolLicense,
   CommunityPost,
 } from '../08-domain';
@@ -34,6 +39,44 @@ export function filterQuestions(
       post.excerpt,
       post.environmentStack,
       ...post.tags,
+    ]);
+  });
+}
+
+export function filterProjectIdeas(
+  ideas: readonly ProjectIdea[],
+  domain: IdeaDomain | 'all',
+  difficulty: IdeaDifficulty | 'all',
+  query: string,
+): readonly ProjectIdea[] {
+  return ideas.filter((idea) => {
+    if (domain !== 'all' && idea.domain !== domain) return false;
+    if (difficulty !== 'all' && idea.difficulty !== difficulty) return false;
+    return matchesSearch(query, [
+      idea.titleAr,
+      idea.titleEn,
+      idea.summaryAr,
+      idea.summaryEn,
+      ...idea.suggestedStack,
+      idea.targetAudienceAr,
+    ]);
+  });
+}
+
+export function filterInteractiveTools(
+  tools: readonly InteractiveToolMeta[],
+  category: ToolCategory | 'all',
+  query: string,
+): readonly InteractiveToolMeta[] {
+  return tools.filter((tool) => {
+    if (category !== 'all' && tool.category !== category) return false;
+    return matchesSearch(query, [
+      tool.nameAr,
+      tool.nameEn,
+      tool.summaryAr,
+      tool.summaryEn,
+      tool.categoryAr,
+      tool.categoryEn,
     ]);
   });
 }

@@ -11,9 +11,17 @@ import type {
   AiUpdate,
   CommentItem,
   CommunityPost,
+  CuratedSite,
+  DailyChallenge,
+  DeveloperNote,
   DeveloperProject,
+  FocusTask,
+  InteractiveToolMeta,
+  LanguageGuide,
   LearningResource,
   MemberProfile,
+  ProjectIdea,
+  RoadmapTrack,
   RouteId,
   TechGroup,
   TechTool,
@@ -21,6 +29,16 @@ import type {
   ThemeMode,
 } from '../08-domain';
 import type { PostDraftInput, ValidationResult } from '../10-validation';
+
+export interface ProjectDraftInput {
+  readonly name: string;
+  readonly summaryAr: string;
+  readonly summaryEn?: string;
+  readonly stackRaw: string;
+  readonly maturity: DeveloperProject['maturity'];
+  readonly contributorsNeededRaw?: string;
+  readonly repoUrl?: string;
+}
 
 interface CommunityContextValue {
   readonly useCases: CommunityUseCases;
@@ -40,6 +58,24 @@ interface CommunityContextValue {
   readonly aiUpdates: readonly AiUpdate[];
   readonly groups: readonly TechGroup[];
   readonly learningResources: readonly LearningResource[];
+  readonly projectIdeas: readonly ProjectIdea[];
+  readonly interactiveTools: readonly InteractiveToolMeta[];
+  readonly languageGuides: readonly LanguageGuide[];
+  readonly roadmapTracks: readonly RoadmapTrack[];
+  readonly dailyChallenges: readonly DailyChallenge[];
+  readonly curatedSites: readonly CuratedSite[];
+  readonly developerNotes: readonly DeveloperNote[];
+  readonly saveDeveloperNote: (title: string, content: string, tagsRaw?: string) => ValidationResult<DeveloperNote>;
+  readonly deleteDeveloperNote: (id: string) => void;
+  readonly focusTasks: readonly FocusTask[];
+  readonly addFocusTask: (title: string) => void;
+  readonly toggleFocusTask: (id: string) => void;
+  readonly deleteFocusTask: (id: string) => void;
+  readonly submitLocalProject: (proj: ProjectDraftInput) => ValidationResult<DeveloperProject>;
+  readonly draftProjectIdea: ProjectIdea | null;
+  readonly setDraftProjectIdea: (idea: ProjectIdea | null) => void;
+  readonly requestedProjectIds: ReadonlySet<string>;
+  readonly toggleCollaborationRequest: (projectId: string) => void;
   readonly likedPostIds: ReadonlySet<string>;
   readonly bookmarkedIds: ReadonlySet<string>;
   readonly joinedGroupIds: ReadonlySet<string>;
@@ -76,6 +112,61 @@ export const CommunityProvider: React.FC<{
 
   const [localPosts, setLocalPosts] = useState<readonly CommunityPost[]>([]);
   const [localComments, setLocalComments] = useState<readonly CommentItem[]>([]);
+  const [localProjects, setLocalProjects] = useState<readonly DeveloperProject[]>([]);
+
+  const [developerNotes, setDeveloperNotes] = useState<readonly DeveloperNote[]>(() => {
+    const raw = safeStorage.getItem('ydc_dev_notes_v1');
+    if (!raw) {
+      return [
+        {
+          id: 'note-default-1',
+          title: 'ملاحظات معمارية: تطبيقات الويب للاتصال المتقطع',
+          content: '1. بناء واجهات تعتمد على التخزين المحلي أولاً (Local-First).\n2. مزامنة البيانات عبر Webhooks وService Workers.\n3. تجنب تحميل مكتبات ضخمة في حزمة العميل (Bundle Size).',
+          tags: ['معمارية', 'TypeScript', 'Offline'],
+          updatedAtIso: new Date().toISOString(),
+          origin: 'local-session',
+        },
+      ];
+    }
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  });
+
+  const [focusTasks, setFocusTasks] = useState<readonly FocusTask[]>(() => {
+    const raw = safeStorage.getItem('ydc_focus_tasks_v1');
+    if (!raw) {
+      return [
+        {
+          id: 'focus-task-1',
+          title: 'فحص سياسات الأمان وقواعد RLS في PostgreSQL',
+          completed: true,
+          createdAtIso: new Date().toISOString(),
+        },
+        {
+          id: 'focus-task-2',
+          title: 'إكمال التحدي التقني اليومي في هندسة النظم',
+          completed: false,
+          createdAtIso: new Date().toISOString(),
+        },
+      ];
+    }
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  });
+
+  const projectIdeas = useMemo(() => useCases.getProjectIdeas(), [useCases]);
+  const interactiveTools = useMemo(() => useCases.getInteractiveTools(), [useCases]);
+  const languageGuides = useMemo(() => useCases.getLanguageGuides(), [useCases]);
+  const roadmapTracks = useMemo(() => useCases.getRoadmapTracks(), [useCases]);
+  const dailyChallenges = useMemo(() => useCases.getDailyChallenges(), [useCases]);
+  const curatedSites = useMemo(() => useCases.getCuratedSites(), [useCases]);
+
   const [likedPostIds, setLikedPostIds] = useState<ReadonlySet<string>>(() => new Set());
   const [bookmarkedIds, setBookmarkedIds] = useState<ReadonlySet<string>>(
     () => new Set(['post-demo-1', 'tool-demo-1']),
@@ -86,6 +177,8 @@ export const CommunityProvider: React.FC<{
   const [completedLearningIds, setCompletedLearningIds] = useState<ReadonlySet<string>>(
     () => new Set(['learn-demo-1']),
   );
+  const [requestedProjectIds, setRequestedProjectIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [draftProjectIdea, setDraftProjectIdea] = useState<ProjectIdea | null>(null);
 
   const [activeThreadPostId, setActiveThreadPostId] = useState<string | null>(null);
   const [inspectedMemberId, setInspectedMemberId] = useState<string>(
@@ -243,6 +336,106 @@ export const CommunityProvider: React.FC<{
     return map;
   }, [localComments]);
 
+  const saveDeveloperNote = useCallback(
+    (title: string, content: string, tagsRaw = ''): ValidationResult<DeveloperNote> => {
+      const result = useCases.createLocalDeveloperNote({ title, content, tagsRaw });
+      if (result.ok && result.value) {
+        setDeveloperNotes((prev) => {
+          const next = [result.value!, ...prev];
+          safeStorage.setItem('ydc_dev_notes_v1', JSON.stringify(next));
+          return next;
+        });
+        showDemoToast('تم حفظ الملاحظة محليًا في مساحتك.', 'Note saved to your local workspace.');
+      }
+      return result;
+    },
+    [useCases, showDemoToast],
+  );
+
+  const deleteDeveloperNote = useCallback(
+    (id: string) => {
+      setDeveloperNotes((prev) => {
+        const next = prev.filter((n) => n.id !== id);
+        safeStorage.setItem('ydc_dev_notes_v1', JSON.stringify(next));
+        return next;
+      });
+      showDemoToast('تم حذف الملاحظة.', 'Note deleted.');
+    },
+    [showDemoToast],
+  );
+
+  const addFocusTask = useCallback((title: string) => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const newTask: FocusTask = {
+      id: `task-${Date.now()}`,
+      title: trimmed,
+      completed: false,
+      createdAtIso: new Date().toISOString(),
+    };
+    setFocusTasks((prev) => {
+      const next = [...prev, newTask];
+      safeStorage.setItem('ydc_focus_tasks_v1', JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const toggleFocusTask = useCallback((id: string) => {
+    setFocusTasks((prev) => {
+      const next = prev.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t));
+      safeStorage.setItem('ydc_focus_tasks_v1', JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const deleteFocusTask = useCallback((id: string) => {
+    setFocusTasks((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      safeStorage.setItem('ydc_focus_tasks_v1', JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const submitLocalProject = useCallback(
+    (proj: ProjectDraftInput): ValidationResult<DeveloperProject> => {
+      const result = useCases.createLocalDemoProject(proj);
+      if (result.ok && result.value) {
+        setLocalProjects((prev) => [result.value!, ...prev]);
+        showDemoToast(
+          'تمت إضافة المشروع بنجاح إلى المعرض التجريبي!',
+          'Project successfully added to showcase!',
+        );
+      }
+      return result;
+    },
+    [useCases, showDemoToast],
+  );
+
+  const projects = useMemo(
+    () => [...localProjects, ...initialSnapshot.projects],
+    [localProjects, initialSnapshot.projects],
+  );
+
+  const toggleCollaborationRequest = useCallback(
+    (projectId: string) => {
+      setRequestedProjectIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(projectId)) {
+          next.delete(projectId);
+          showDemoToast('تم سحب طلب المساهمة المحلي.', 'Collaboration request withdrawn locally.');
+        } else {
+          next.add(projectId);
+          showDemoToast(
+            'تم تسجيل طلب المساهمة محليًا في جلستك.',
+            'Collaboration request recorded in your local session.',
+          );
+        }
+        return next;
+      });
+    },
+    [showDemoToast],
+  );
+
   const inspectMemberProfile = useCallback(
     (memberId: string, navigate: (id: RouteId) => void) => {
       setInspectedMemberId(memberId);
@@ -264,11 +457,29 @@ export const CommunityProvider: React.FC<{
     posts,
     members: initialSnapshot.members,
     membersById,
-    projects: initialSnapshot.projects,
+    projects,
     tools: initialSnapshot.tools,
     aiUpdates: initialSnapshot.aiUpdates,
     groups: initialSnapshot.groups,
     learningResources: initialSnapshot.learningResources,
+    projectIdeas,
+    interactiveTools,
+    languageGuides,
+    roadmapTracks,
+    dailyChallenges,
+    curatedSites,
+    developerNotes,
+    saveDeveloperNote,
+    deleteDeveloperNote,
+    focusTasks,
+    addFocusTask,
+    toggleFocusTask,
+    deleteFocusTask,
+    submitLocalProject,
+    draftProjectIdea,
+    setDraftProjectIdea,
+    requestedProjectIds,
+    toggleCollaborationRequest,
     likedPostIds,
     bookmarkedIds,
     joinedGroupIds,

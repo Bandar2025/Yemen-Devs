@@ -149,7 +149,7 @@ const AppContent: React.FC = () => {
   const renderPage = (routeId: RouteId) => {
     switch (routeId) {
       case 'home':
-        return <HomeFeedPage onNavigate={navigate} />;
+        return <HomeFeedPage onNavigate={navigate} onNavigatePath={navigateToPath} />;
       case 'discussions':
         return <DiscussionsPage onNavigate={navigate} />;
       case 'qa':
@@ -157,7 +157,7 @@ const AppContent: React.FC = () => {
       case 'projects':
         return <ProjectsPage onNavigate={navigate} />;
       case 'tools':
-        return <ToolsPage />;
+        return <ToolsPage onNavigate={navigate} />;
       case 'ai-updates':
         return <AiUpdatesPage />;
       case 'groups':

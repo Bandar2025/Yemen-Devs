@@ -4,7 +4,14 @@ import { DemoAccessBoundaryAdapter } from '../src/layers/06-auth-boundary';
 import { CommunityUseCases, NotificationUseCases } from '../src/layers/07-application';
 import type { StoredComposerDraft } from '../src/layers/08-domain';
 import type { IDraftStorageContract } from '../src/layers/11-repository-contracts';
-import { isSafeHttpsUrl, validateCommentBody, validatePostDraft } from '../src/layers/10-validation';
+import {
+  aiMentorQuerySchema,
+  developerNoteSchema,
+  isSafeHttpsUrl,
+  projectCreateSchema,
+  validateCommentBody,
+  validatePostDraft,
+} from '../src/layers/10-validation';
 import { DemoCommunityAdapter, DemoNotificationAdapter } from '../src/layers/12-data-adapters';
 
 class InMemoryDraftStorage implements IDraftStorageContract {
@@ -194,3 +201,58 @@ test('NotificationUseCases filters All, Mentions, Comments, and Unread cleanly',
   const unread = notifications.filterItems(items, 'unread');
   assert.ok(unread.every((item) => item.readAt === null));
 });
+
+test('Lab and Learning filtering rules isolate project ideas and interactive tools', () => {
+  const { useCases } = createTestUseCases();
+  const ideas = useCases.getProjectIdeas();
+  const tools = useCases.getInteractiveTools();
+
+  assert.ok(ideas.length >= 3);
+  assert.ok(tools.length >= 10);
+
+  const webIdeas = useCases.filterProjectIdeas(ideas, 'web', 'all', '');
+  assert.ok(webIdeas.every((idea) => idea.domain === 'web'));
+
+  const securityTools = useCases.filterInteractiveTools(tools, 'security-crypto', '');
+  assert.ok(securityTools.length >= 2);
+  assert.ok(securityTools.every((t) => t.category === 'security-crypto'));
+});
+
+test('Lab Zod schemas validate developer notes, project creation, and AI mentor prompts', () => {
+  const validNote = developerNoteSchema.safeParse({
+    title: 'ملاحظات RLS',
+    content: 'تفعيل Row Level Security على كل جدول خاص بالمستخدم.',
+    tagsRaw: 'PostgreSQL, Security',
+  });
+  assert.equal(validNote.success, true);
+
+  const shortNote = developerNoteSchema.safeParse({
+    title: 'أ',
+    content: 'قصير',
+  });
+  assert.equal(shortNote.success, false);
+
+  const validProject = projectCreateSchema.safeParse({
+    name: 'منصة التوثيق العربية',
+    summaryAr: 'منصة مفتوحة المصدر لتوثيق واجهات البرمجة باللغة العربية.',
+    stackRaw: 'TypeScript, React, Supabase',
+    maturity: 'open-source',
+    repoUrl: 'https://github.com/Bandar2025/Yemen-Devs',
+  });
+  assert.equal(validProject.success, true);
+
+  const insecureRepo = projectCreateSchema.safeParse({
+    name: 'مشروع تجريبي',
+    summaryAr: 'ملخص طويل بما يكفي للتحقق من الرابط غير الآمن.',
+    stackRaw: 'TypeScript',
+    maturity: 'prototype',
+    repoUrl: 'http://insecure.example.com',
+  });
+  assert.equal(insecureRepo.success, false);
+
+  const validMentor = aiMentorQuerySchema.safeParse({
+    prompt: 'كيف أصمم معمارية نظيفة تدعم العمل دون اتصال؟',
+  });
+  assert.equal(validMentor.success, true);
+});
+
