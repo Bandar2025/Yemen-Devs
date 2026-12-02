@@ -186,7 +186,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           role="dialog"
           aria-modal="false"
           aria-label={isRtl ? 'مركز الإشعارات' : 'Notification Center'}
-          className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-full sm:end-0 sm:mt-2 sm:w-[400px] z-50 rounded-2xl ydc-card-surface shadow-xl overflow-hidden ydc-route-enter"
+          className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-full sm:end-0 sm:mt-2 sm:w-[400px] z-50 rounded-2xl ydc-elevated-surface overflow-hidden ydc-route-enter"
         >
           <div className="px-4 py-3.5 border-b border-[var(--ydc-border)] flex items-center justify-between gap-2">
             <div className="min-w-0 flex items-center gap-2">

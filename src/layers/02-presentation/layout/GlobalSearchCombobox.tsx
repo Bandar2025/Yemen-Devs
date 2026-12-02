@@ -207,7 +207,7 @@ export const GlobalSearchCombobox: React.FC<GlobalSearchComboboxProps> = ({
           id="ydc-global-search-results"
           role="region"
           aria-label={isRtl ? 'نتائج البحث الشامل' : 'Global search results'}
-          className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-0 sm:top-full sm:mt-2 z-50 rounded-2xl ydc-card-surface shadow-xl overflow-hidden ydc-route-enter"
+          className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-0 sm:top-full sm:mt-2 z-50 rounded-2xl ydc-elevated-surface overflow-hidden ydc-route-enter"
         >
           <div className="px-3 py-2 border-b border-[var(--ydc-border)] bg-[var(--ydc-bg)]/70 flex items-center gap-1 overflow-x-auto no-scrollbar">
             {(

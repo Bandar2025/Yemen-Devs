@@ -17,6 +17,7 @@
   /* 60% Canvas & 30% Structural Surfaces */
   --ydc-bg: #f6f8fb;
   --ydc-surface: #ffffff;
+  --ydc-surface-elevated: #ffffff;
   --ydc-surface-muted: #eef2f7;
   --ydc-surface-hover: #f8fafc;
   --ydc-text: #0f172a;
@@ -24,15 +25,23 @@
   --ydc-text-muted: #64748b;
   --ydc-border: #e2e8f0;
   --ydc-border-strong: #cbd5e1;
+  --ydc-overlay: rgba(15, 23, 42, 0.48);
   --ydc-card-shadow: 0 1px 2px rgba(15, 29, 66, 0.04), 0 4px 14px rgba(15, 29, 66, 0.02);
+  --ydc-elevated-shadow: 0 12px 32px -8px rgba(15, 29, 66, 0.14), 0 2px 8px rgba(15, 29, 66, 0.06);
 
-  /* Semantic Status */
+  /* Unified Semantic Status Tokens */
   --ydc-success-bg: #ecfdf5;
   --ydc-success-text: #047857;
+  --ydc-success-border: rgba(4, 120, 87, 0.22);
   --ydc-warning-bg: #fffbeb;
   --ydc-warning-text: #b45309;
+  --ydc-warning-border: rgba(180, 83, 9, 0.22);
   --ydc-error-bg: #fef2f2;
   --ydc-error-text: #b91c1c;
+  --ydc-error-border: rgba(185, 28, 28, 0.24);
+  --ydc-info-bg: #eff6ff;
+  --ydc-info-text: #1d4ed8;
+  --ydc-info-border: rgba(29, 78, 216, 0.22);
 
   /* Typography Stack — IBM Plex Sans Arabic primary for unified Arabic & Latin hierarchy */
   --ydc-font-sans: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
@@ -48,27 +57,36 @@
   --ydc-primary-contrast: #042f2e;
   --ydc-accent: #2dd4bf;
   --ydc-accent-hover: #5eead4;
-  --ydc-accent-soft: rgba(20, 184, 166, 0.12);
+  --ydc-accent-soft: rgba(20, 184, 166, 0.13);
   --ydc-accent-text: #5eead4;
   --ydc-brand-gold: #f59e0b;
 
   --ydc-bg: #080e1a;
   --ydc-surface: #0f172a;
-  --ydc-surface-muted: #172136;
-  --ydc-surface-hover: #131c30;
+  --ydc-surface-elevated: #141f35;
+  --ydc-surface-muted: #172238;
+  --ydc-surface-hover: #131d32;
   --ydc-text: #f8fafc;
   --ydc-text-secondary: #cbd5e1;
   --ydc-text-muted: #94a3b8;
   --ydc-border: #1e293b;
   --ydc-border-strong: #334155;
-  --ydc-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.38);
+  --ydc-overlay: rgba(2, 6, 15, 0.72);
+  --ydc-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
+  --ydc-elevated-shadow: 0 16px 38px -10px rgba(0, 0, 0, 0.62);
 
-  --ydc-success-bg: #052e16;
+  --ydc-success-bg: rgba(16, 185, 129, 0.12);
   --ydc-success-text: #6ee7b7;
-  --ydc-warning-bg: #451a03;
+  --ydc-success-border: rgba(110, 231, 183, 0.22);
+  --ydc-warning-bg: rgba(245, 158, 11, 0.12);
   --ydc-warning-text: #fcd34d;
-  --ydc-error-bg: #450a0a;
+  --ydc-warning-border: rgba(252, 211, 77, 0.22);
+  --ydc-error-bg: rgba(239, 68, 68, 0.12);
   --ydc-error-text: #fca5a5;
+  --ydc-error-border: rgba(252, 165, 165, 0.24);
+  --ydc-info-bg: rgba(59, 130, 246, 0.13);
+  --ydc-info-text: #93c5fd;
+  --ydc-info-border: rgba(147, 197, 253, 0.24);
 }
 
 @layer base {
@@ -127,6 +145,40 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Unified Typographic Scale */
+.ydc-page-title {
+  font-size: clamp(1.25rem, 1.8vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ydc-text);
+}
+
+.ydc-section-title {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ydc-text);
+}
+
+.ydc-card-title {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ydc-text);
+}
+
+.ydc-body-text {
+  font-size: 0.90625rem;
+  line-height: 1.72;
+  color: var(--ydc-text-secondary);
+}
+
+.ydc-caption {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--ydc-text-muted);
+}
+
 .logical-pad-page {
   padding-inline: clamp(1rem, 2.5vw, 2rem);
   padding-block: 1.25rem;
@@ -152,10 +204,16 @@
   box-shadow: var(--ydc-card-shadow);
 }
 
+.ydc-elevated-surface {
+  background-color: var(--ydc-surface-elevated);
+  border: 1px solid var(--ydc-border-strong);
+  box-shadow: var(--ydc-elevated-shadow);
+}
+
 @keyframes ydc-route-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -166,7 +224,7 @@
 @keyframes ydc-sheet-enter {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -175,11 +233,11 @@
 }
 
 .ydc-route-enter {
-  animation: ydc-route-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: ydc-route-enter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .ydc-sheet-enter {
-  animation: ydc-sheet-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: ydc-sheet-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .no-scrollbar {

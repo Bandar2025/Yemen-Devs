@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import { Bookmark, Heart, MessageSquare } from 'lucide-react';
 import { AuthorAvatar, Card } from '../../03-design-system';
 import { useCommunityState } from '../../04-ui-state';
@@ -9,7 +9,7 @@ interface PostCardProps {
   readonly onNavigate: (id: RouteId) => void;
 }
 
-export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
+const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
   const {
     isRtl,
     membersById,
@@ -92,11 +92,9 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
       </div>
 
       <div className="space-y-2 text-start">
-        <h2 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">
-          {post.title}
-        </h2>
+        <h2 className="ydc-card-title text-[var(--ydc-text)]">{post.title}</h2>
 
-        <p className="text-[14.5px] text-[var(--ydc-text-secondary)] leading-[1.75]">
+        <p className="ydc-body-text text-[var(--ydc-text-secondary)]">
           {expanded ? post.body : post.excerpt}
         </p>
 
@@ -183,3 +181,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onNavigate }) => {
     </Card>
   );
 };
+
+export const PostCard = memo(PostCardBase);
+PostCard.displayName = 'PostCard';
+

@@ -8,7 +8,9 @@ import {
   EmptyState,
   ErrorAlert,
   Input,
+  PageHeader,
   SegmentedTabs,
+  StatusLabel,
   Textarea,
 } from '../../03-design-system';
 import type { QuestionStatus, RouteId } from '../../08-domain';
@@ -64,47 +66,51 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
   const renderStatusLabel = (status?: QuestionStatus) => {
     if (status === 'solved') {
       return (
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ydc-success-text)]">
-          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{isRtl ? 'تم الحل' : 'Solved'}</span>
-        </span>
+        <StatusLabel
+          tone="success"
+          icon={<CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
+        >
+          {isRtl ? 'تم الحل' : 'Solved'}
+        </StatusLabel>
       );
     }
     if (status === 'needs-info') {
       return (
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ydc-warning-text)]">
-          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{isRtl ? 'تحتاج توضيح' : 'Needs Info'}</span>
-        </span>
+        <StatusLabel
+          tone="warning"
+          icon={<Clock className="w-3.5 h-3.5" aria-hidden="true" />}
+        >
+          {isRtl ? 'تحتاج توضيح' : 'Needs Info'}
+        </StatusLabel>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ydc-accent-text)]">
-        <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-        <span>{isRtl ? 'بانتظار حل' : 'Open'}</span>
-      </span>
+      <StatusLabel
+        tone="accent"
+        icon={<HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />}
+      >
+        {isRtl ? 'بانتظار حل' : 'Open'}
+      </StatusLabel>
     );
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1.5">
-          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-            {isRtl ? 'الأسئلة والمشكلات البرمجية' : 'Engineering Q&A & Troubleshooting'}
-          </h2>
-          <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-            {isRtl
-              ? 'تتبع المشكلات التقنية مع بيئة التشغيل والحلول المجربة من أعضاء المجتمع.'
-              : 'Technical questions paired with runtime environments and verified answers.'}
-          </p>
-        </div>
-
-        <Button variant="primary" size="md" onClick={() => setAskOpen((p) => !p)}>
-          <PlusCircle className="w-4 h-4" aria-hidden="true" />
-          <span>{isRtl ? 'طرح سؤال جديد (معاينة محلية)' : 'Ask Question (Local Preview)'}</span>
-        </Button>
-      </div>
+      <PageHeader
+        icon={<HelpCircle className="w-5 h-5" aria-hidden="true" />}
+        title={isRtl ? 'الأسئلة والمشكلات البرمجية' : 'Engineering Q&A & Troubleshooting'}
+        description={
+          isRtl
+            ? 'تتبع المشكلات التقنية مع بيئة التشغيل والحلول المجربة من أعضاء المجتمع.'
+            : 'Technical questions paired with runtime environments and verified answers.'
+        }
+        actions={
+          <Button variant="primary" size="md" onClick={() => setAskOpen((p) => !p)}>
+            <PlusCircle className="w-4 h-4" aria-hidden="true" />
+            <span>{isRtl ? 'طرح سؤال جديد (معاينة محلية)' : 'Ask Question (Local Preview)'}</span>
+          </Button>
+        }
+      />
 
       {askOpen ? (
         <Card>

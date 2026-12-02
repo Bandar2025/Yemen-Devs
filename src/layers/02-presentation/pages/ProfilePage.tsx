@@ -20,6 +20,7 @@ import {
   ErrorAlert,
   Input,
   SegmentedTabs,
+  Select,
   Textarea,
 } from '../../03-design-system';
 import { useAuth, useCommunityState } from '../../04-ui-state';
@@ -249,25 +250,19 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 shrink-0 w-full md:w-64">
-            <label
-              htmlFor="demo-member-switcher"
-              className="text-xs font-medium text-[var(--ydc-text-muted)]"
-            >
-              {isRtl ? 'تبديل عضو المعاينة:' : 'Switch Demo Profile:'}
-            </label>
-            <select
+          <div className="shrink-0 w-full md:w-64">
+            <Select
               id="demo-member-switcher"
+              label={isRtl ? 'تبديل عضو المعاينة:' : 'Switch Demo Profile:'}
               value={member.id}
               onChange={(e) => setInspectedMemberId(e.target.value)}
-              className="w-full min-h-[42px] rounded-lg border border-[var(--ydc-border)] bg-[var(--ydc-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ydc-text)] focus-visible:outline-none focus-visible:border-[var(--ydc-accent)]"
             >
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {isRtl ? `${m.nameAr} (${m.cityAr})` : `${m.nameEn} (${m.cityEn})`}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
       </Card>
@@ -512,15 +507,16 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                         <Download className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>.md</span>
                       </button>
-                      <button
+                      <Button
                         type="button"
+                        variant="destructive"
+                        size="icon"
                         onClick={() => deleteDeveloperNote(note.id)}
                         title={isRtl ? 'حذف الملاحظة' : 'Delete note'}
                         aria-label={isRtl ? 'حذف الملاحظة' : 'Delete note'}
-                        className="min-h-[34px] px-2 py-1 rounded-lg border border-[var(--ydc-border)] text-rose-500 hover:bg-rose-500/10 inline-flex items-center cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -676,7 +672,7 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                       <CheckCircle2
                         className={`w-4 h-4 shrink-0 ${
                           task.completed
-                            ? 'text-emerald-500'
+                            ? 'text-[var(--ydc-success-text)]'
                             : 'text-[var(--ydc-text-muted)]'
                         }`}
                         aria-hidden="true"
@@ -696,7 +692,7 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                       type="button"
                       onClick={() => deleteFocusTask(task.id)}
                       aria-label={isRtl ? 'حذف المهمة' : 'Delete task'}
-                      className="text-[var(--ydc-text-muted)] hover:text-rose-500 p-1 cursor-pointer shrink-0"
+                      className="text-[var(--ydc-text-muted)] hover:text-[var(--ydc-error-text)] p-1.5 rounded-lg hover:bg-[var(--ydc-error-bg)] cursor-pointer shrink-0 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>

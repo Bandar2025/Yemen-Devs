@@ -58,6 +58,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
 
   const [tab, setTab] = useState<FeedSortTab>('latest');
   const [isTabLoading, setIsTabLoading] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(6);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [postKind, setPostKind] = useState<PostKind>('feed');
   const [title, setTitle] = useState('');
@@ -108,9 +109,14 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   const handleTabChange = (nextTab: FeedSortTab) => {
     if (nextTab === tab) return;
     setTab(nextTab);
+    setVisibleCount(6);
     setIsTabLoading(true);
     window.setTimeout(() => setIsTabLoading(false), 140);
   };
+
+  useEffect(() => {
+    setVisibleCount(6);
+  }, [globalSearch]);
 
   const feedPosts = useMemo(
     () =>
@@ -122,6 +128,11 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
         extraCommentsByPost: extraCommentsCountByPost,
       }),
     [useCases, posts, tab, globalSearch, likedPostIds, extraCommentsCountByPost],
+  );
+
+  const visibleFeedPosts = useMemo(
+    () => feedPosts.slice(0, visibleCount),
+    [feedPosts, visibleCount],
   );
 
   const handlePublishDemo = (e: React.FormEvent) => {
@@ -161,38 +172,36 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
           {/* Visitor Hero vs Signed-in Member Welcome */}
           {!session.isAuthenticated ? (
             <Card as="section" aria-label={isRtl ? 'مقدمة منصة Yemen Devs' : 'Yemen Devs Overview'} className="space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                <div className="flex items-start gap-4 min-w-0">
-                  <BrandMark size="lg" />
-                  <div className="min-w-0 text-start space-y-1.5">
-                    <p className="ydc-font-display text-xs font-bold tracking-wide text-[var(--ydc-accent-text)]" dir="ltr">
-                      YEMEN DEVS · ملتقى مبرمجي اليمن والعرب
-                    </p>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-                      {isRtl
-                        ? 'مساحة تجمع المبرمجين اليمنيين والعرب، وتحوّل المعرفة إلى مشاريع'
-                        : 'Where Yemeni & Arab developers turn knowledge into production projects'}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-                      {isRtl
-                        ? 'منصة هندسية متكاملة تجمع النقاشات التقنية، معرض المشاريع مفتوحة المصدر، خرائط التعلم، ومختبر المطور بالأدوات التفاعلية والمرشد الذكي.'
-                        : 'An integrated engineering platform uniting Q&A discussions, open-source projects, career roadmaps, and an interactive Developer Lab.'}
-                    </p>
-                  </div>
+              <div className="flex items-start gap-4 min-w-0">
+                <BrandMark size="lg" />
+                <div className="min-w-0 text-start space-y-1.5">
+                  <p className="ydc-font-display text-xs font-bold tracking-wide text-[var(--ydc-accent-text)]" dir="ltr">
+                    YEMEN DEVS · ملتقى مبرمجي اليمن والعرب
+                  </p>
+                  <h2 className="ydc-page-title text-[var(--ydc-text)]">
+                    {isRtl
+                      ? 'مساحة تجمع المبرمجين اليمنيين والعرب، وتحوّل المعرفة إلى مشاريع'
+                      : 'Where Yemeni & Arab developers turn knowledge into production projects'}
+                  </h2>
+                  <p className="ydc-body-text text-[var(--ydc-text-secondary)]">
+                    {isRtl
+                      ? 'منصة هندسية متكاملة تجمع النقاشات التقنية، معرض المشاريع مفتوحة المصدر، خرائط التعلم، ومختبر المطور بالأدوات التفاعلية والمرشد الذكي.'
+                      : 'An integrated engineering platform uniting Q&A discussions, open-source projects, career roadmaps, and an interactive Developer Lab.'}
+                  </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="pt-4 border-t border-[var(--ydc-border)] grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <button
                   type="button"
                   onClick={() => onNavigate('projects')}
-                  className="p-3 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface-muted)]/50 hover:bg-[var(--ydc-surface-muted)] text-start transition-colors cursor-pointer space-y-1"
+                  className="p-2.5 rounded-xl hover:bg-[var(--ydc-surface-muted)]/70 text-start transition-colors cursor-pointer space-y-1 focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
                 >
                   <FolderGit2 className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
                   <p className="text-xs font-bold text-[var(--ydc-text)]">
                     {isRtl ? 'المشاريع والتعاون' : 'Projects'}
                   </p>
-                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                  <p className="text-[11px] text-[var(--ydc-text-muted)] leading-snug">
                     {isRtl ? 'انشر مشروعك وساهم' : 'Build & collaborate'}
                   </p>
                 </button>
@@ -200,13 +209,13 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('tools')}
-                  className="p-3 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface-muted)]/50 hover:bg-[var(--ydc-surface-muted)] text-start transition-colors cursor-pointer space-y-1"
+                  className="p-2.5 rounded-xl hover:bg-[var(--ydc-surface-muted)]/70 text-start transition-colors cursor-pointer space-y-1 focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
                 >
                   <Wrench className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
                   <p className="text-xs font-bold text-[var(--ydc-text)]">
                     {isRtl ? 'مختبر المطور' : 'Developer Lab'}
                   </p>
-                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                  <p className="text-[11px] text-[var(--ydc-text-muted)] leading-snug">
                     {isRtl ? '10 أدوات + أفكار + AI' : '10 tools + Idea Lab'}
                   </p>
                 </button>
@@ -214,13 +223,13 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('learning')}
-                  className="p-3 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface-muted)]/50 hover:bg-[var(--ydc-surface-muted)] text-start transition-colors cursor-pointer space-y-1"
+                  className="p-2.5 rounded-xl hover:bg-[var(--ydc-surface-muted)]/70 text-start transition-colors cursor-pointer space-y-1 focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
                 >
                   <BookOpen className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
                   <p className="text-xs font-bold text-[var(--ydc-text)]">
                     {isRtl ? 'التعلم والخرائط' : 'Learning Hub'}
                   </p>
-                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                  <p className="text-[11px] text-[var(--ydc-text-muted)] leading-snug">
                     {isRtl ? 'مسارات وتحديات يومية' : 'Roadmaps & challenges'}
                   </p>
                 </button>
@@ -228,19 +237,19 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('qa')}
-                  className="p-3 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface-muted)]/50 hover:bg-[var(--ydc-surface-muted)] text-start transition-colors cursor-pointer space-y-1"
+                  className="p-2.5 rounded-xl hover:bg-[var(--ydc-surface-muted)]/70 text-start transition-colors cursor-pointer space-y-1 focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
                 >
                   <HelpCircle className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
                   <p className="text-xs font-bold text-[var(--ydc-text)]">
                     {isRtl ? 'الأسئلة والنقاشات' : 'Q&A & RFCs'}
                   </p>
-                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                  <p className="text-[11px] text-[var(--ydc-text-muted)] leading-snug">
                     {isRtl ? 'استشر مجتمع المهندسين' : 'Peer troubleshooting'}
                   </p>
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--ydc-border)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--ydc-border)]">
                 <div className="flex flex-wrap items-center gap-2">
                   {onNavigatePath ? (
                     <Button variant="primary" size="sm" onClick={() => onNavigatePath('/register')}>
@@ -273,10 +282,10 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                     <p className="ydc-font-display text-xs font-bold tracking-wide text-[var(--ydc-accent-text)]" dir="ltr">
                       YEMEN DEVS · ملتقى مبرمجي اليمن
                     </p>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] truncate leading-snug">
+                    <h2 className="ydc-page-title text-[var(--ydc-text)]">
                       {isRtl ? `أهلاً بك يا ${memberName}` : `Welcome back, ${memberName}`}
                     </h2>
-                    <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] truncate leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] leading-relaxed">
                       {isRtl
                         ? 'البيت الهندسي للمبرمجين ومهندسي الأنظمة والذكاء الاصطناعي في اليمن والمهجر'
                         : 'Engineering home for Yemeni software developers, builders, and AI practitioners'}
@@ -285,6 +294,9 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button variant="ghost" size="sm" onClick={() => onNavigate('profile')}>
+                    {isRtl ? 'مساحتي' : 'Space'}
+                  </Button>
                   <Button variant="secondary" size="sm" onClick={() => onNavigate('projects')}>
                     {isRtl ? 'المشاريع' : 'Projects'}
                   </Button>
@@ -473,9 +485,24 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
             />
           ) : (
             <div className="space-y-4">
-              {feedPosts.map((post) => (
+              {visibleFeedPosts.map((post) => (
                 <PostCard key={post.id} post={post} onNavigate={onNavigate} />
               ))}
+
+              {feedPosts.length > visibleCount ? (
+                <div className="pt-2 flex justify-center">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    onClick={() => setVisibleCount((prev) => prev + 6)}
+                  >
+                    {isRtl
+                      ? `عرض المزيد (${feedPosts.length - visibleCount})`
+                      : `Load More (${feedPosts.length - visibleCount})`}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           )}
         </div>

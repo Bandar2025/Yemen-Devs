@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bot, Check, Copy, Send, Sparkles } from 'lucide-react';
+import { Bot, Check, Copy, Lightbulb, Send, Sparkles } from 'lucide-react';
 import { Button, Card, Input } from '../../../03-design-system';
 import { useCommunityState } from '../../../04-ui-state';
 import type { AiMentorMessage } from '../../../08-domain';
@@ -72,7 +72,7 @@ export const AiMentorView: React.FC = () => {
       const errorMessage: AiMentorMessage = {
         id: `err-${Date.now()}`,
         role: 'assistant',
-        content: `⚠️ ${err instanceof Error ? err.message : 'تعذر الاتصال بالخادم. يرجى المحاولة لاحقًا.'}`,
+        content: err instanceof Error ? err.message : 'تعذر الاتصال بالخادم. يرجى المحاولة لاحقًا.',
         timestampIso: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, errorMessage]);
@@ -105,9 +105,10 @@ export const AiMentorView: React.FC = () => {
             type="button"
             onClick={() => handleSendPrompt(prompt)}
             disabled={isLoading}
-            className="text-xs px-3 py-1.5 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface)] hover:bg-[var(--ydc-surface-hover)] text-[var(--ydc-text-secondary)] hover:text-[var(--ydc-text)] text-start cursor-pointer transition-colors max-w-md truncate"
+            className="text-xs px-3 py-1.5 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface)] hover:bg-[var(--ydc-surface-hover)] text-[var(--ydc-text-secondary)] hover:text-[var(--ydc-text)] text-start cursor-pointer transition-colors max-w-md inline-flex items-center gap-1.5"
           >
-            💡 {prompt}
+            <Lightbulb className="w-3.5 h-3.5 text-[var(--ydc-brand-gold)] shrink-0" aria-hidden="true" />
+            <span className="truncate">{prompt}</span>
           </button>
         ))}
       </div>
@@ -144,7 +145,11 @@ export const AiMentorView: React.FC = () => {
                         className="hover:opacity-100 inline-flex items-center gap-1 cursor-pointer"
                         title={isRtl ? 'نسخ الإجابة' : 'Copy answer'}
                       >
-                        {copiedIndex === i ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                        {copiedIndex === i ? (
+                          <Check className="w-3 h-3 text-[var(--ydc-success-text)]" aria-hidden="true" />
+                        ) : (
+                          <Copy className="w-3 h-3" aria-hidden="true" />
+                        )}
                       </button>
                     ) : null}
                   </div>

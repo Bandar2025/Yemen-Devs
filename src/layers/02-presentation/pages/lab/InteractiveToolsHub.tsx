@@ -1,11 +1,11 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
   Hash,
   Wand2,
 } from 'lucide-react';
-import { Button, Card, Input, SegmentedTabs, Textarea } from '../../../03-design-system';
+import { Button, Card, ErrorAlert, Input, SegmentedTabs, Textarea } from '../../../03-design-system';
 import { useCommunityState } from '../../../04-ui-state';
 import type { InteractiveToolId, ToolCategory } from '../../../08-domain';
 
@@ -228,18 +228,49 @@ export const InteractiveToolsHub: React.FC = () => {
   // ── 10. QR Code ──
   const [qrText, setQrText] = useState('https://yemendevs.org');
 
-  const filteredToolsList = interactiveTools.filter((t) => {
-    if (toolCategory !== 'all' && t.category !== toolCategory) return false;
-    if (toolSearch.trim()) {
-      const q = toolSearch.toLowerCase();
-      return (
-        t.nameAr.toLowerCase().includes(q) ||
-        t.nameEn.toLowerCase().includes(q) ||
-        t.summaryAr.toLowerCase().includes(q)
-      );
+  const filteredToolsList = useMemo(
+    () =>
+      interactiveTools.filter((t) => {
+        if (toolCategory !== 'all' && t.category !== toolCategory) return false;
+        if (toolSearch.trim()) {
+          const q = toolSearch.toLowerCase();
+          return (
+            t.nameAr.toLowerCase().includes(q) ||
+            t.nameEn.toLowerCase().includes(q) ||
+            t.summaryAr.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      }),
+    [interactiveTools, toolCategory, toolSearch],
+  );
+
+  const qrCells = useMemo(() => {
+    const seed = qrText || 'https://yemendevs.org';
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619);
     }
-    return true;
-  });
+    const cells: { readonly x: number; readonly y: number; readonly accent: boolean }[] = [];
+    for (let row = 0; row < 7; row++) {
+      for (let col = 0; col < 7; col++) {
+        const inTopLeft = row < 3 && col < 3;
+        const inTopRight = row < 3 && col >= 4;
+        const inBottomLeft = row >= 4 && col < 3;
+        if (inTopLeft || inTopRight || inBottomLeft) continue;
+        h = Math.imul(h ^ (row * 31 + col * 17), 16777619);
+        if ((h >>> 0) % 5 !== 0) {
+          cells.push({
+            x: 20 + col * 18,
+            y: 20 + row * 18,
+            accent: (h >>> 3) % 3 === 0,
+          });
+        }
+      }
+    }
+    return cells;
+  }, [qrText]);
 
   const activeTool = interactiveTools.find((t) => t.id === selectedToolId) ?? interactiveTools[0];
 
@@ -288,13 +319,12 @@ export const InteractiveToolsHub: React.FC = () => {
               <span className="truncate">{isRtl ? tool.nameAr : tool.nameEn}</span>
               {tool.isPopular ? (
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${
-                    isSelected
-                      ? 'bg-white/20 text-white'
-                      : 'bg-[var(--ydc-accent-soft)] text-[var(--ydc-accent-text)]'
+                  aria-label={isRtl ? 'شائع' : 'Popular'}
+                  className={`text-[11px] font-semibold shrink-0 ${
+                    isSelected ? 'text-white/85' : 'text-[var(--ydc-accent-text)]'
                   }`}
                 >
-                  {isRtl ? 'شائع' : 'Top'}
+                  ★
                 </span>
               ) : null}
             </button>
@@ -373,11 +403,7 @@ export const InteractiveToolsHub: React.FC = () => {
               </div>
             </div>
 
-            {jsonError ? (
-              <p className="text-xs font-medium text-rose-500 bg-rose-500/10 p-2.5 rounded-lg border border-rose-500/20">
-                ⚠️ {jsonError}
-              </p>
-            ) : null}
+            {jsonError ? <ErrorAlert errors={[jsonError]} onDismiss={() => setJsonError(null)} /> : null}
 
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="primary" size="sm" onClick={() => formatJson(2)}>
@@ -418,11 +444,7 @@ export const InteractiveToolsHub: React.FC = () => {
               </Button>
             </div>
 
-            {base64Error ? (
-              <p className="text-xs font-medium text-rose-500 bg-rose-500/10 p-2.5 rounded-lg border border-rose-500/20">
-                ⚠️ {base64Error}
-              </p>
-            ) : null}
+            {base64Error ? <ErrorAlert errors={[base64Error]} onDismiss={() => setBase64Error(null)} /> : null}
 
             {base64Output ? (
               <div className="space-y-2 pt-2 border-t border-[var(--ydc-border)]">
@@ -538,11 +560,7 @@ export const InteractiveToolsHub: React.FC = () => {
               <span>{isRtl ? 'فحص المطابقة' : 'Evaluate Regex'}</span>
             </Button>
 
-            {regexError ? (
-              <p className="text-xs font-medium text-rose-500 bg-rose-500/10 p-2.5 rounded-lg border border-rose-500/20">
-                ⚠️ {regexError}
-              </p>
-            ) : null}
+            {regexError ? <ErrorAlert errors={[regexError]} onDismiss={() => setRegexError(null)} /> : null}
 
             <div className="space-y-2 pt-2 border-t border-[var(--ydc-border)]">
               <div className="flex items-center justify-between text-xs font-semibold text-[var(--ydc-text)]">
@@ -711,7 +729,11 @@ export const InteractiveToolsHub: React.FC = () => {
                         onClick={() => copyToClipboard(uuid, `uuid-${i}`)}
                         className="text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)] cursor-pointer"
                       >
-                        {copiedKey === `uuid-${i}` ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedKey === `uuid-${i}` ? (
+                          <Check className="w-3.5 h-3.5 text-[var(--ydc-success-text)]" aria-hidden="true" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
                       </button>
                     </div>
                   ))}
@@ -907,30 +929,18 @@ export const InteractiveToolsHub: React.FC = () => {
                   <rect x="16" y="104" width="40" height="40" fill="#0f1d42" rx="4" />
                   <rect x="24" y="112" width="24" height="24" fill="white" rx="2" />
                   <rect x="30" y="118" width="12" height="12" fill="#0d9488" rx="2" />
-                  {/* QR Data Dots */}
-                  <circle cx="70" cy="30" r="4" fill="#0f1d42" />
-                  <circle cx="85" cy="30" r="4" fill="#0f1d42" />
-                  <circle cx="70" cy="45" r="4" fill="#0d9488" />
-                  <circle cx="85" cy="45" r="4" fill="#0f1d42" />
-                  <circle cx="30" cy="70" r="4" fill="#0f1d42" />
-                  <circle cx="45" cy="70" r="4" fill="#0d9488" />
-                  <circle cx="70" cy="70" r="4" fill="#0f1d42" />
-                  <circle cx="85" cy="70" r="4" fill="#0f1d42" />
-                  <circle cx="105" cy="70" r="4" fill="#0d9488" />
-                  <circle cx="120" cy="70" r="4" fill="#0f1d42" />
-                  <circle cx="30" cy="85" r="4" fill="#0d9488" />
-                  <circle cx="45" cy="85" r="4" fill="#0f1d42" />
-                  <circle cx="70" cy="85" r="4" fill="#0d9488" />
-                  <circle cx="105" cy="85" r="4" fill="#0f1d42" />
-                  <circle cx="120" cy="85" r="4" fill="#0d9488" />
-                  <circle cx="70" cy="115" r="4" fill="#0f1d42" />
-                  <circle cx="85" cy="115" r="4" fill="#0d9488" />
-                  <circle cx="105" cy="115" r="4" fill="#0f1d42" />
-                  <circle cx="120" cy="115" r="4" fill="#0f1d42" />
-                  <circle cx="70" cy="130" r="4" fill="#0d9488" />
-                  <circle cx="85" cy="130" r="4" fill="#0f1d42" />
-                  <circle cx="105" cy="130" r="4" fill="#0d9488" />
-                  <circle cx="120" cy="130" r="4" fill="#0f1d42" />
+                  {/* QR Data Dots (deterministic hash of qrText) */}
+                  {qrCells.map((cell, idx) => (
+                    <rect
+                      key={idx}
+                      x={cell.x}
+                      y={cell.y}
+                      width="10"
+                      height="10"
+                      rx="2"
+                      fill={cell.accent ? '#0d9488' : '#0f1d42'}
+                    />
+                  ))}
                 </svg>
               </div>
 

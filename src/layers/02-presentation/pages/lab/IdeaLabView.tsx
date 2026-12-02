@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Bookmark, CheckCircle2, ChevronDown, ChevronUp, Rocket } from 'lucide-react';
-import { Button, Card, EmptyState, SegmentedTabs } from '../../../03-design-system';
+import { Button, Card, EmptyState, SegmentedTabs, StatusLabel } from '../../../03-design-system';
 import { useCommunityState } from '../../../04-ui-state';
 import type { IdeaDifficulty, IdeaDomain, ProjectIdea, RouteId } from '../../../08-domain';
 
@@ -32,10 +32,10 @@ export const IdeaLabView: React.FC<IdeaLabViewProps> = ({
     return isRtl ? 'متقدم' : 'Advanced';
   };
 
-  const difficultyBadgeStyle = (diff: IdeaDifficulty) => {
-    if (diff === 'beginner') return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
-    if (diff === 'intermediate') return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
-    return 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20';
+  const difficultyTone = (diff: IdeaDifficulty) => {
+    if (diff === 'beginner') return 'success' as const;
+    if (diff === 'intermediate') return 'warning' as const;
+    return 'info' as const;
   };
 
   return (
@@ -112,13 +112,9 @@ export const IdeaLabView: React.FC<IdeaLabViewProps> = ({
               <Card key={idea.id} as="article" className="flex flex-col justify-between gap-4">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${difficultyBadgeStyle(
-                        idea.difficulty,
-                      )}`}
-                    >
+                    <StatusLabel tone={difficultyTone(idea.difficulty)}>
                       {difficultyLabel(idea.difficulty)}
-                    </span>
+                    </StatusLabel>
                     <span className="text-xs text-[var(--ydc-text-muted)]">
                       {isRtl ? idea.domainAr : idea.domainEn}
                     </span>

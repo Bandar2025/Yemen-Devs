@@ -353,9 +353,9 @@ echo "Created ${projectName} workspace scaffold successfully!"
                 onClick={() => copyToClipboard(currentContent, activeTab)}
               >
                 {copiedTab === activeTab ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
+                  <Check className="w-3.5 h-3.5 text-[var(--ydc-success-text)]" aria-hidden="true" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5" />
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
                 <span>
                   {copiedTab === activeTab ? (isRtl ? 'تم النسخ' : 'Copied') : isRtl ? 'نسخ' : 'Copy'}

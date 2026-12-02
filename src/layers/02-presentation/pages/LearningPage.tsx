@@ -15,7 +15,7 @@ import {
   HelpCircle,
   Trophy,
 } from 'lucide-react';
-import { Button, Card, EmptyState, SegmentedTabs } from '../../03-design-system';
+import { Button, Card, EmptyState, PageHeader, SegmentedTabs } from '../../03-design-system';
 import { useCommunityState } from '../../04-ui-state';
 import type { LearningLevel } from '../../08-domain';
 
@@ -98,19 +98,15 @@ export const LearningPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-2">
-          <BookOpen className="w-5 h-5 text-[var(--ydc-accent-text)]" aria-hidden="true" />
-          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-            {isRtl ? 'التعلم وخرائط الطريق البرمجية' : 'Learning Hub & Engineering Roadmaps'}
-          </h2>
-        </div>
-        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-          {isRtl
+      <PageHeader
+        icon={<BookOpen className="w-5 h-5" aria-hidden="true" />}
+        title={isRtl ? 'التعلم وخرائط الطريق البرمجية' : 'Learning Hub & Engineering Roadmaps'}
+        description={
+          isRtl
             ? 'خرائط تعلم عملية، أدلة لغات البرمجة، مراجع توثيق موثوقة، وتحديات هندسية تفاعلية.'
-            : 'Structured career roadmaps, language guides, curated documentation directories, and daily challenges.'}
-        </p>
-      </div>
+            : 'Structured career roadmaps, language guides, curated documentation directories, and daily challenges.'
+        }
+      />
 
       {/* Main Hub Tabs */}
       <SegmentedTabs<LearningHubTab>
@@ -586,9 +582,9 @@ export const LearningPage: React.FC = () => {
                           }
                           className={`w-full p-3 rounded-xl border text-start text-xs sm:text-sm transition-colors cursor-pointer ${
                             showCorrect
-                              ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-semibold'
+                              ? 'bg-[var(--ydc-success-bg)] border-[var(--ydc-success-border)] text-[var(--ydc-success-text)] font-semibold'
                               : showWrong
-                                ? 'bg-rose-500/15 border-rose-500 text-rose-700 dark:text-rose-300'
+                                ? 'bg-[var(--ydc-error-bg)] border-[var(--ydc-error-border)] text-[var(--ydc-error-text)]'
                                 : isOptionSelected
                                   ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent font-medium'
                                   : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text)] hover:bg-[var(--ydc-surface-muted)]'
@@ -615,7 +611,7 @@ export const LearningPage: React.FC = () => {
                     {isRevealed ? (
                       <span
                         className={`text-xs font-bold ${
-                          isCorrect ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                          isCorrect ? 'text-[var(--ydc-success-text)]' : 'text-[var(--ydc-error-text)]'
                         }`}
                       >
                         {isCorrect

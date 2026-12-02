@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Bookmark, Sparkles } from 'lucide-react';
+import { Bookmark, Cpu, Sparkles } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
-import { Card, EmptyState, SegmentedTabs } from '../../03-design-system';
+import { Card, EmptyState, PageHeader, SegmentedTabs } from '../../03-design-system';
 import type { AiUpdateImpact } from '../../08-domain';
 
 export const AiUpdatesPage: React.FC = () => {
@@ -30,16 +30,15 @@ export const AiUpdatesPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1.5">
-        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-          {isRtl ? 'مستجدات الذكاء الاصطناعي والتقنيات الحديثة' : 'AI & Modern Tech Updates'}
-        </h2>
-        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-          {isRtl
+      <PageHeader
+        icon={<Cpu className="w-5 h-5" aria-hidden="true" />}
+        title={isRtl ? 'مستجدات الذكاء الاصطناعي والتقنيات الحديثة' : 'AI & Modern Tech Updates'}
+        description={
+          isRtl
             ? 'متابعة مركزة لإصدارات النماذج مفتوحة المصدر وأبحاث العربية وأدوات الهندسة الذكية.'
-            : 'Curated engineering takeaways on open-weight models, Arabic benchmarks, and tooling.'}
-        </p>
-      </div>
+            : 'Curated engineering takeaways on open-weight models, Arabic benchmarks, and tooling.'
+        }
+      />
 
       <SegmentedTabs<AiUpdateImpact | 'all'>
         ariaLabel={isRtl ? 'تصنيف مستجدات الذكاء الاصطناعي' : 'AI updates impact filter'}

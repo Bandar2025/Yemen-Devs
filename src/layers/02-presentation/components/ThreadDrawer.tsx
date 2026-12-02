@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import {
   AuthorAvatar,
@@ -24,6 +24,17 @@ export const ThreadDrawer: React.FC = () => {
   const [commentBody, setCommentBody] = useState('');
   const [errors, setErrors] = useState<readonly string[]>([]);
 
+  useEffect(() => {
+    if (!activeThreadPostId) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveThreadPostId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeThreadPostId, setActiveThreadPostId]);
+
   if (!activeThreadPostId) return null;
 
   const post = posts.find((p) => p.id === activeThreadPostId);
@@ -45,14 +56,14 @@ export const ThreadDrawer: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-end"
+      className="fixed inset-0 z-50 bg-[var(--ydc-overlay)] backdrop-blur-xs flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-label={isRtl ? 'التعليقات والنقاش' : 'Thread Comments'}
       onClick={() => setActiveThreadPostId(null)}
     >
       <div
-        className="w-full sm:max-w-lg h-full bg-[var(--ydc-surface)] border-s border-[var(--ydc-border)] flex flex-col"
+        className="w-full sm:max-w-lg h-full ydc-elevated-surface border-s border-[var(--ydc-border)] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-[var(--ydc-border)]">
@@ -62,14 +73,15 @@ export const ThreadDrawer: React.FC = () => {
             </p>
             <h2 className="text-base font-bold text-[var(--ydc-text)] truncate leading-snug">{post.title}</h2>
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={() => setActiveThreadPostId(null)}
             aria-label={isRtl ? 'إغلاق' : 'Close'}
-            className="min-h-[44px] min-w-[44px] rounded-xl inline-flex items-center justify-center text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">

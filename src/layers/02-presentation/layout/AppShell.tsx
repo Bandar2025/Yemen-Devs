@@ -83,6 +83,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         open={mobileMoreOpen}
         currentRouteId={currentRoute.id}
         onNavigate={onNavigate}
+        onNavigatePath={onNavigatePath}
         onClose={() => setMobileMoreOpen(false)}
       />
 

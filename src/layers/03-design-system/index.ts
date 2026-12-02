@@ -7,3 +7,6 @@ export * from './PasswordInput';
 export * from './FileUploadZone';
 export * from './SegmentedTabs';
 export * from './Feedback';
+export * from './Modal';
+export * from './PageHeader';
+export * from './StatusLabel';

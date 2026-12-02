@@ -1,16 +1,31 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   Bookmark,
   ExternalLink,
   Wrench,
 } from 'lucide-react';
-import { Card, EmptyState, SegmentedTabs } from '../../03-design-system';
+import {
+  Card,
+  EmptyState,
+  PageHeader,
+  SegmentedTabs,
+  SkeletonBlock,
+} from '../../03-design-system';
 import { useCommunityState } from '../../04-ui-state';
 import type { RouteId, ToolLicense } from '../../08-domain';
-import { AiMentorView } from './lab/AiMentorView';
-import { IdeaLabView } from './lab/IdeaLabView';
-import { InteractiveToolsHub } from './lab/InteractiveToolsHub';
-import { WorkspaceBuilderView } from './lab/WorkspaceBuilderView';
+
+const InteractiveToolsHub = lazy(() =>
+  import('./lab/InteractiveToolsHub').then((m) => ({ default: m.InteractiveToolsHub })),
+);
+const IdeaLabView = lazy(() =>
+  import('./lab/IdeaLabView').then((m) => ({ default: m.IdeaLabView })),
+);
+const WorkspaceBuilderView = lazy(() =>
+  import('./lab/WorkspaceBuilderView').then((m) => ({ default: m.WorkspaceBuilderView })),
+);
+const AiMentorView = lazy(() =>
+  import('./lab/AiMentorView').then((m) => ({ default: m.AiMentorView })),
+);
 
 type LabSectionTab = 'tools' | 'catalog' | 'ideas' | 'workspaces' | 'ai-mentor';
 
@@ -39,19 +54,15 @@ export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-2">
-          <Wrench className="w-5 h-5 text-[var(--ydc-accent-text)]" />
-          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-            {isRtl ? 'مختبر المطور والأدوات التقنية' : 'Developer Lab & Tooling Hub'}
-          </h2>
-        </div>
-        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-          {isRtl
+      <PageHeader
+        icon={<Wrench className="w-5 h-5" aria-hidden="true" />}
+        title={isRtl ? 'مختبر المطور والأدوات التقنية' : 'Developer Lab & Tooling Hub'}
+        description={
+          isRtl
             ? 'مساحة العمل المتكاملة للمطورين: أدوات فورية داخل المتصفح، كتالوج التقنيات، أفكار المشاريع، بناء البيئات، والمرشد الذكي.'
-            : 'Unified workbench: interactive client-side utilities, tech catalog, idea incubator, stack composer, and AI mentor.'}
-        </p>
-      </div>
+            : 'Unified workbench: interactive client-side utilities, tech catalog, idea incubator, stack composer, and AI mentor.'
+        }
+      />
 
       {/* Main Hub Tabs */}
       <SegmentedTabs<LabSectionTab>
@@ -68,7 +79,11 @@ export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
       />
 
       {/* 1. Interactive Dev Tools Tab */}
-      {activeHubTab === 'tools' ? <InteractiveToolsHub /> : null}
+      {activeHubTab === 'tools' ? (
+        <Suspense fallback={<SkeletonBlock lines={5} />}>
+          <InteractiveToolsHub />
+        </Suspense>
+      ) : null}
 
       {/* 2. Tech Catalog Tab */}
       {activeHubTab === 'catalog' ? (
@@ -158,20 +173,31 @@ export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
 
       {/* 3. Idea Lab Tab */}
       {activeHubTab === 'ideas' ? (
-        <IdeaLabView
-          onNavigate={onNavigate ?? (() => {})}
-          onOpenProjectCreatorWithIdea={(idea) => {
-            setDraftProjectIdea(idea);
-            if (onNavigate) onNavigate('projects');
-          }}
-        />
+        <Suspense fallback={<SkeletonBlock lines={5} />}>
+          <IdeaLabView
+            onNavigate={onNavigate ?? (() => {})}
+            onOpenProjectCreatorWithIdea={(idea) => {
+              setDraftProjectIdea(idea);
+              if (onNavigate) onNavigate('projects');
+            }}
+          />
+        </Suspense>
       ) : null}
 
       {/* 4. Workspace Builder Tab */}
-      {activeHubTab === 'workspaces' ? <WorkspaceBuilderView /> : null}
+      {activeHubTab === 'workspaces' ? (
+        <Suspense fallback={<SkeletonBlock lines={5} />}>
+          <WorkspaceBuilderView />
+        </Suspense>
+      ) : null}
 
       {/* 5. AI Mentor Tab */}
-      {activeHubTab === 'ai-mentor' ? <AiMentorView /> : null}
+      {activeHubTab === 'ai-mentor' ? (
+        <Suspense fallback={<SkeletonBlock lines={5} />}>
+          <AiMentorView />
+        </Suspense>
+      ) : null}
     </div>
   );
 };
+

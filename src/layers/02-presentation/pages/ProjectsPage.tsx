@@ -18,7 +18,11 @@ import {
   EmptyState,
   ErrorAlert,
   Input,
+  Modal,
+  PageHeader,
   SegmentedTabs,
+  Select,
+  StatusLabel,
   Textarea,
 } from '../../03-design-system';
 import { useCommunityState } from '../../04-ui-state';
@@ -134,40 +138,35 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <FolderGit2 className="w-5 h-5 text-[var(--ydc-accent-text)]" aria-hidden="true" />
-            <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-              {isRtl ? 'معرض المشاريع والتعاون الهندسي' : 'Yemeni Developer Projects & Collaboration'}
-            </h2>
-          </div>
-          <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-            {isRtl
-              ? 'استعرض المشاريع البرمجية والأدوات المحلية، أضف مشروعك للمجتمع، أو اطلب الانضمام للمساهمة.'
-              : 'Explore open-source software, publish your own project, and collaborate with engineers.'}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onNavigate('tools')}
-          >
-            <Rocket className="w-4 h-4" aria-hidden="true" />
-            <span>{isRtl ? 'استلهم فكرة' : 'Idea Lab'}</span>
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setCreatorOpen((prev) => !prev)}
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>{isRtl ? 'إضافة مشروع' : 'New Project'}</span>
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={<FolderGit2 className="w-5 h-5" aria-hidden="true" />}
+        title={isRtl ? 'معرض المشاريع والتعاون الهندسي' : 'Yemeni Developer Projects & Collaboration'}
+        description={
+          isRtl
+            ? 'استعرض المشاريع البرمجية والأدوات المحلية، أضف مشروعك للمجتمع، أو اطلب الانضمام للمساهمة.'
+            : 'Explore open-source software, publish your own project, and collaborate with engineers.'
+        }
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onNavigate('tools')}
+            >
+              <Rocket className="w-4 h-4" aria-hidden="true" />
+              <span>{isRtl ? 'استلهم فكرة' : 'Idea Lab'}</span>
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setCreatorOpen((prev) => !prev)}
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>{isRtl ? 'إضافة مشروع' : 'New Project'}</span>
+            </Button>
+          </>
+        }
+      />
 
       {/* Expandable Project Creator */}
       {creatorOpen ? (
@@ -203,21 +202,16 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="proj-maturity" className="text-xs font-semibold text-[var(--ydc-text)]">
-                  {isRtl ? 'مرحلة المشروع:' : 'Project Stage:'}
-                </label>
-                <select
-                  id="proj-maturity"
-                  value={newMaturity}
-                  onChange={(e) => setNewMaturity(e.target.value as ProjectMaturity)}
-                  className="w-full min-h-[42px] rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-bg)] px-3 py-2 text-sm text-[var(--ydc-text)] focus-visible:outline-none focus-visible:border-[var(--ydc-accent)]"
-                >
-                  <option value="open-source">{isRtl ? 'مفتوح المصدر (Open Source)' : 'Open Source'}</option>
-                  <option value="prototype">{isRtl ? 'نموذج أولي (Prototype)' : 'Prototype'}</option>
-                  <option value="active-dev">{isRtl ? 'قيد التطوير النشط (Active Dev)' : 'Active Dev'}</option>
-                </select>
-              </div>
+              <Select
+                id="proj-maturity"
+                label={isRtl ? 'مرحلة المشروع:' : 'Project Stage:'}
+                value={newMaturity}
+                onChange={(e) => setNewMaturity(e.target.value as ProjectMaturity)}
+              >
+                <option value="open-source">{isRtl ? 'مفتوح المصدر (Open Source)' : 'Open Source'}</option>
+                <option value="prototype">{isRtl ? 'نموذج أولي (Prototype)' : 'Prototype'}</option>
+                <option value="active-dev">{isRtl ? 'قيد التطوير النشط (Active Dev)' : 'Active Dev'}</option>
+              </Select>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -394,10 +388,10 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
               >
                 <div className="min-w-0 space-y-3">
                   <div className="flex items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
-                    <span className="font-medium text-[var(--ydc-accent-text)]">
+                    <StatusLabel tone="accent">
                       {maturityLabel(proj.maturity)}
                       {proj.origin === 'local-session' ? ` · ${isRtl ? 'مضاف محليًا' : 'Local'}` : ''}
-                    </span>
+                    </StatusLabel>
                     <span className="inline-flex items-center gap-1 tabular-nums-data">
                       <Star className="w-3.5 h-3.5" aria-hidden="true" />
                       {proj.starsCount}
@@ -465,7 +459,7 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                       aria-pressed={requested}
                       className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
                         requested
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                          ? 'bg-[var(--ydc-success-bg)] border-[var(--ydc-success-border)] text-[var(--ydc-success-text)]'
                           : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)]'
                       }`}
                     >
@@ -509,76 +503,50 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
       )}
 
       {/* Project Detail Modal */}
-      {selectedProject ? (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={selectedProject.name}
-          onClick={() => setSelectedProject(null)}
-        >
-          <Card
-            className="w-full max-w-2xl max-h-[88vh] overflow-y-auto space-y-5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--ydc-border)]">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs text-[var(--ydc-accent-text)] font-medium">
-                  <span>{maturityLabel(selectedProject.maturity)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 tabular-nums-data text-[var(--ydc-text-muted)]">
-                    <Star className="w-3.5 h-3.5" aria-hidden="true" />
-                    {selectedProject.starsCount}
+      <Modal
+        open={Boolean(selectedProject)}
+        onClose={() => setSelectedProject(null)}
+        title={selectedProject?.name ?? ''}
+        subtitle={
+          selectedProject
+            ? `${maturityLabel(selectedProject.maturity)} · ★ ${selectedProject.starsCount}`
+            : undefined
+        }
+        closeLabel={isRtl ? 'إغلاق التفاصيل' : 'Close details'}
+      >
+        {selectedProject ? (
+          <div className="space-y-4">
+            <p className="ydc-body-text text-[var(--ydc-text-secondary)]">
+              {isRtl ? selectedProject.summaryAr : selectedProject.summaryEn}
+            </p>
+
+            <div className="space-y-1.5">
+              <h4 className="text-xs font-bold text-[var(--ydc-text)]">
+                {isRtl ? 'المكدس التقني (Tech Stack)' : 'Tech Stack'}
+              </h4>
+              <div className="flex flex-wrap gap-1.5" dir="ltr">
+                {selectedProject.stack.map((item) => (
+                  <span
+                    key={item}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--ydc-surface-muted)] border border-[var(--ydc-border)] text-xs font-mono text-[var(--ydc-text)]"
+                  >
+                    {item}
                   </span>
-                </div>
-                <h3 className="text-lg sm:text-xl font-bold text-[var(--ydc-text)]">
-                  {selectedProject.name}
-                </h3>
+                ))}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setSelectedProject(null)}
-                aria-label={isRtl ? 'إغلاق التفاصيل' : 'Close details'}
-                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--ydc-text-muted)] hover:bg-[var(--ydc-surface-muted)] cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
             </div>
 
-            <div className="space-y-4">
-              <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.8]">
-                {isRtl ? selectedProject.summaryAr : selectedProject.summaryEn}
-              </p>
-
-              <div className="space-y-1.5">
-                <h4 className="text-xs font-bold text-[var(--ydc-text)]">
-                  {isRtl ? 'المكدس التقني (Tech Stack)' : 'Tech Stack'}
+            {selectedProject.contributorsNeeded.length > 0 ? (
+              <div className="space-y-1.5 p-3.5 rounded-xl bg-[var(--ydc-surface-muted)]/60 border border-[var(--ydc-border)]">
+                <h4 className="text-xs font-bold text-[var(--ydc-text)] flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
+                  <span>{isRtl ? 'أدوار المساهمة المطلوبة' : 'Open Contributor Roles'}</span>
                 </h4>
-                <div className="flex flex-wrap gap-1.5" dir="ltr">
-                  {selectedProject.stack.map((item) => (
-                    <span
-                      key={item}
-                      className="px-2.5 py-1 rounded-lg bg-[var(--ydc-surface-muted)] border border-[var(--ydc-border)] text-xs font-mono text-[var(--ydc-text)]"
-                    >
-                      {item}
-                    </span>
-                  ))}
-                </div>
+                <p className="text-xs text-[var(--ydc-text-secondary)]">
+                  {selectedProject.contributorsNeeded.join(' · ')}
+                </p>
               </div>
-
-              {selectedProject.contributorsNeeded.length > 0 ? (
-                <div className="space-y-1.5 p-3.5 rounded-xl bg-[var(--ydc-surface-muted)]/60 border border-[var(--ydc-border)]">
-                  <h4 className="text-xs font-bold text-[var(--ydc-text)] flex items-center gap-1.5">
-                    <Users className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
-                    <span>{isRtl ? 'أدوار المساهمة المطلوبة' : 'Open Contributor Roles'}</span>
-                  </h4>
-                  <p className="text-xs text-[var(--ydc-text-secondary)]">
-                    {selectedProject.contributorsNeeded.join(' · ')}
-                  </p>
-                </div>
-              ) : null}
-            </div>
+            ) : null}
 
             <div className="pt-4 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
               {(() => {
@@ -640,9 +608,9 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                 </Button>
               </div>
             </div>
-          </Card>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 };

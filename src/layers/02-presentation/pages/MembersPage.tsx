@@ -1,7 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { MapPin } from 'lucide-react';
+import { MapPin, UsersRound } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
-import { AuthorAvatar, Button, Card, EmptyState, SegmentedTabs } from '../../03-design-system';
+import {
+  AuthorAvatar,
+  Button,
+  Card,
+  EmptyState,
+  PageHeader,
+  SegmentedTabs,
+} from '../../03-design-system';
 import type { MemberAvailability, RouteId } from '../../08-domain';
 
 export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void }> = ({
@@ -33,16 +40,15 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1.5">
-        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-          {isRtl ? 'دليل أعضاء ومبرمجي الملتقى' : 'Community Members Directory'}
-        </h2>
-        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-          {isRtl
+      <PageHeader
+        icon={<UsersRound className="w-5 h-5" aria-hidden="true" />}
+        title={isRtl ? 'دليل أعضاء ومبرمجي الملتقى' : 'Community Members Directory'}
+        description={
+          isRtl
             ? 'تعرّف على المهندسين والمطورين بحسب المدينة والتخصص وإتاحة التعاون (بيانات Demo).'
-            : 'Discover developers by city, specialty, and collaboration readiness (Demo profiles).'}
-        </p>
-      </div>
+            : 'Discover developers by city, specialty, and collaboration readiness (Demo profiles).'
+        }
+      />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <SegmentedTabs<MemberAvailability | 'all'>

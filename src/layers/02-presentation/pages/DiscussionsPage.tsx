@@ -9,6 +9,7 @@ import {
   EmptyState,
   ErrorAlert,
   Input,
+  PageHeader,
   SegmentedTabs,
   Textarea,
 } from '../../03-design-system';
@@ -56,27 +57,25 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1.5">
-          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-            {isRtl ? 'النقاشات الهندسية والمقترحات المعمارية' : 'Engineering Discussions & RFCs'}
-          </h2>
-          <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-            {isRtl
-              ? 'مساحة للحوارات المعمقة حول اختيارات التقنية وهيكلة الأنظمة وتجارب الفرق.'
-              : 'Structured technical debates on architecture trade-offs and system design.'}
-          </p>
-        </div>
-
-        <Button
-          variant="primary"
-          size="md"
-          onClick={() => setComposerOpen((prev) => !prev)}
-        >
-          <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
-          <span>{isRtl ? 'فتح نقاش جديد (محلي)' : 'Start Local Discussion'}</span>
-        </Button>
-      </div>
+      <PageHeader
+        icon={<MessagesSquare className="w-5 h-5" aria-hidden="true" />}
+        title={isRtl ? 'النقاشات الهندسية والمقترحات المعمارية' : 'Engineering Discussions & RFCs'}
+        description={
+          isRtl
+            ? 'مساحة للحوارات المعمقة حول اختيارات التقنية وهيكلة الأنظمة وتجارب الفرق.'
+            : 'Structured technical debates on architecture trade-offs and system design.'
+        }
+        actions={
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => setComposerOpen((prev) => !prev)}
+          >
+            <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
+            <span>{isRtl ? 'فتح نقاش جديد (محلي)' : 'Start Local Discussion'}</span>
+          </Button>
+        }
+      />
 
       <DemoNoticeBanner
         title={isRtl ? 'حالة النقاشات' : 'Discussions Preview'}

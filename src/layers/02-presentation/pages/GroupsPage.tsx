@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Calendar, MapPin, Users } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
-import { Button, Card, EmptyState, SegmentedTabs } from '../../03-design-system';
+import { Button, Card, EmptyState, PageHeader, SegmentedTabs } from '../../03-design-system';
 import type { GroupScope } from '../../08-domain';
 
 export const GroupsPage: React.FC = () => {
@@ -17,16 +17,15 @@ export const GroupsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1.5">
-        <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-          {isRtl ? 'المجموعات والتجمعات التقنية' : 'Regional Chapters & Tech Guilds'}
-        </h2>
-        <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-          {isRtl
+      <PageHeader
+        icon={<Users className="w-5 h-5" aria-hidden="true" />}
+        title={isRtl ? 'المجموعات والتجمعات التقنية' : 'Regional Chapters & Tech Guilds'}
+        description={
+          isRtl
             ? 'تجمعات إقليمية في المحافظات اليمنية والمهجر ومسارات تخصصية للتعاون الأسبوعي.'
-            : 'Yemeni regional chapters and specialty tracks for collaborative engineering.'}
-        </p>
-      </div>
+            : 'Yemeni regional chapters and specialty tracks for collaborative engineering.'
+        }
+      />
 
       <SegmentedTabs<GroupScope | 'all'>
         ariaLabel={isRtl ? 'تصفية المجموعات' : 'Filter groups by scope'}
