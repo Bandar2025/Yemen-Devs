@@ -12,15 +12,15 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] hover:bg-[var(--ydc-primary-hover)] border border-transparent shadow-xs',
+    'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border border-[var(--ydc-accent)]/35 shadow-[var(--ydc-glass-highlight),var(--ydc-card-shadow)] hover:bg-[var(--ydc-primary-hover)] hover:shadow-[var(--ydc-glass-highlight),var(--ydc-glow-accent)]',
   accent:
-    'bg-[var(--ydc-accent)] text-[#042f2e] hover:bg-[var(--ydc-accent-hover)] hover:text-white dark:hover:text-[#042f2e] border border-transparent shadow-xs',
+    'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border border-white/25 dark:border-indigo-200/35 shadow-[var(--ydc-glass-highlight),var(--ydc-card-shadow)] hover:bg-[var(--ydc-primary-hover)] hover:shadow-[var(--ydc-glass-highlight),var(--ydc-glow-accent)]',
   secondary:
-    'bg-[var(--ydc-surface)] text-[var(--ydc-text)] border border-[var(--ydc-border)] hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-muted)] shadow-2xs',
+    'ydc-glass-control text-[var(--ydc-text)] dark:bg-[#1c2136] dark:hover:bg-[#232942] hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-hover)] hover:shadow-[var(--ydc-glass-highlight),var(--ydc-glow-accent)]',
   ghost:
-    'bg-transparent text-[var(--ydc-text-secondary)] border border-transparent hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)]',
+    'bg-transparent text-[var(--ydc-text-secondary)] border border-transparent hover:bg-[var(--ydc-surface-muted)] hover:border-[var(--ydc-border)] hover:text-[var(--ydc-text)] hover:backdrop-blur-xs',
   destructive:
-    'bg-[var(--ydc-error-bg)] text-[var(--ydc-error-text)] border border-[var(--ydc-error-border)] hover:brightness-95 dark:hover:brightness-110',
+    'bg-[var(--ydc-error-bg)] text-[var(--ydc-error-text)] border border-[var(--ydc-error-border)] backdrop-blur-xs hover:brightness-95 dark:hover:brightness-110',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -47,7 +47,7 @@ export const Button: React.FC<ButtonProps> = ({
       type={type}
       disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl whitespace-nowrap shrink-0 transition-[background-color,border-color,color,transform,opacity] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ydc-accent)] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl whitespace-nowrap shrink-0 transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ydc-accent)] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >
       {loading ? <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" /> : null}

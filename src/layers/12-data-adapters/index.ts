@@ -1,6 +1,7 @@
 export * from './DemoCommunityAdapter';
 export * from './demoSeedData';
 export * from './labSeedData';
+export * from './toolRegistry';
 export * from './ClientAuthAdapter';
 export * from './DemoAuthAdapter';
 export * from './ClientNotificationAdapter';

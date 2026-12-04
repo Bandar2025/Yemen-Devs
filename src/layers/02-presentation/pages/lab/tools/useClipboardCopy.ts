@@ -1,0 +1,35 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export function useClipboardCopy(timeoutMs = 1800) {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const copyText = useCallback(
+    async (text: string, key = 'default') => {
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopiedKey(key);
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+        }
+        timerRef.current = window.setTimeout(() => {
+          setCopiedKey(null);
+        }, timeoutMs);
+      } catch {
+        setCopiedKey(null);
+      }
+    },
+    [timeoutMs],
+  );
+
+  return { copiedKey, copyText };
+}

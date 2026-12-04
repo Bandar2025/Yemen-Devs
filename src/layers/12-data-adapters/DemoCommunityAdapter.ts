@@ -7,6 +7,7 @@ import type {
   DailyChallenge,
   DeveloperProject,
   InteractiveToolMeta,
+  LabToolDefinition,
   LanguageGuide,
   LearningResource,
   MemberProfile,
@@ -25,6 +26,7 @@ import {
   DEMO_PROJECT_IDEAS,
   DEMO_ROADMAP_TRACKS,
 } from './labSeedData';
+import { LAB_TOOL_REGISTRY } from './toolRegistry';
 
 export class DemoCommunityAdapter implements ICommunityRepository {
   private readonly snapshot: CommunitySnapshot;
@@ -75,6 +77,10 @@ export class DemoCommunityAdapter implements ICommunityRepository {
 
   getInteractiveTools(): readonly InteractiveToolMeta[] {
     return DEMO_INTERACTIVE_TOOLS;
+  }
+
+  getLabTools(): readonly LabToolDefinition[] {
+    return LAB_TOOL_REGISTRY;
   }
 
   getLanguageGuides(): readonly LanguageGuide[] {

@@ -46,6 +46,14 @@ export const APP_ROUTES: readonly RouteMeta[] = [
     descriptionEn: 'Curated developer tools and infrastructure utilities',
   },
   {
+    id: 'lab',
+    path: '/lab',
+    labelAr: 'مختبر المطور',
+    labelEn: 'Developer Lab',
+    descriptionAr: 'أدوات تفاعلية سريعة داخل المتصفح للتنسيق والفحص والتحويل بأسلوب مبسط',
+    descriptionEn: 'Fast client-side interactive utilities for formatting, encoding, and testing',
+  },
+  {
     id: 'ai-updates',
     path: '/ai-updates',
     labelAr: 'الذكاء الاصطناعي والتحديثات',

@@ -2,9 +2,11 @@ import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   Bookmark,
   ExternalLink,
+  FlaskConical,
   Wrench,
 } from 'lucide-react';
 import {
+  Button,
   Card,
   EmptyState,
   PageHeader,
@@ -61,6 +63,14 @@ export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
           isRtl
             ? 'مساحة العمل المتكاملة للمطورين: أدوات فورية داخل المتصفح، كتالوج التقنيات، أفكار المشاريع، بناء البيئات، والمرشد الذكي.'
             : 'Unified workbench: interactive client-side utilities, tech catalog, idea incubator, stack composer, and AI mentor.'
+        }
+        actions={
+          onNavigate ? (
+            <Button variant="primary" size="sm" onClick={() => onNavigate('lab')}>
+              <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isRtl ? 'فتح مختبر المطور المبسط' : 'Open Developer Lab'}</span>
+            </Button>
+          ) : undefined
         }
       />
 

@@ -6,6 +6,8 @@ import type {
   IdeaDifficulty,
   IdeaDomain,
   InteractiveToolMeta,
+  LabToolCategory,
+  LabToolDefinition,
   LearningLevel,
   LearningResource,
   MemberAvailability,
@@ -75,6 +77,24 @@ export function filterInteractiveTools(
       tool.nameEn,
       tool.summaryAr,
       tool.summaryEn,
+      tool.categoryAr,
+      tool.categoryEn,
+    ]);
+  });
+}
+
+export function filterLabTools(
+  tools: readonly LabToolDefinition[],
+  category: LabToolCategory | 'all',
+  query: string,
+): readonly LabToolDefinition[] {
+  return tools.filter((tool) => {
+    if (category !== 'all' && tool.category !== category) return false;
+    return matchesSearch(query, [
+      tool.nameAr,
+      tool.nameEn,
+      tool.descriptionAr,
+      tool.descriptionEn,
       tool.categoryAr,
       tool.categoryEn,
     ]);

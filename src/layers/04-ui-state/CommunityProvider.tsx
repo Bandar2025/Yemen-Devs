@@ -17,6 +17,7 @@ import type {
   DeveloperProject,
   FocusTask,
   InteractiveToolMeta,
+  LabToolDefinition,
   LanguageGuide,
   LearningResource,
   MemberProfile,
@@ -60,6 +61,7 @@ interface CommunityContextValue {
   readonly learningResources: readonly LearningResource[];
   readonly projectIdeas: readonly ProjectIdea[];
   readonly interactiveTools: readonly InteractiveToolMeta[];
+  readonly labTools: readonly LabToolDefinition[];
   readonly languageGuides: readonly LanguageGuide[];
   readonly roadmapTracks: readonly RoadmapTrack[];
   readonly dailyChallenges: readonly DailyChallenge[];
@@ -162,6 +164,7 @@ export const CommunityProvider: React.FC<{
 
   const projectIdeas = useMemo(() => useCases.getProjectIdeas(), [useCases]);
   const interactiveTools = useMemo(() => useCases.getInteractiveTools(), [useCases]);
+  const labTools = useMemo(() => useCases.getLabTools(), [useCases]);
   const languageGuides = useMemo(() => useCases.getLanguageGuides(), [useCases]);
   const roadmapTracks = useMemo(() => useCases.getRoadmapTracks(), [useCases]);
   const dailyChallenges = useMemo(() => useCases.getDailyChallenges(), [useCases]);
@@ -469,6 +472,7 @@ export const CommunityProvider: React.FC<{
       learningResources: initialSnapshot.learningResources,
       projectIdeas,
       interactiveTools,
+      labTools,
       languageGuides,
       roadmapTracks,
       dailyChallenges,
@@ -523,6 +527,7 @@ export const CommunityProvider: React.FC<{
       initialSnapshot.learningResources,
       projectIdeas,
       interactiveTools,
+      labTools,
       languageGuides,
       roadmapTracks,
       dailyChallenges,

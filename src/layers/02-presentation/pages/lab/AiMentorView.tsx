@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Bot, Check, Copy, Lightbulb, Send, Sparkles } from 'lucide-react';
-import { Button, Card, Input } from '../../../03-design-system';
+import { Button, Card, ErrorAlert, Input } from '../../../03-design-system';
 import { useCommunityState } from '../../../04-ui-state';
 import type { AiMentorMessage } from '../../../08-domain';
 
@@ -16,6 +16,7 @@ export const AiMentorView: React.FC = () => {
 
   const [inputPrompt, setInputPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [mentorError, setMentorError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [messages, setMessages] = useState<readonly AiMentorMessage[]>([
     {
@@ -46,6 +47,7 @@ export const AiMentorView: React.FC = () => {
 
     setMessages((prev) => [...prev, userMessage]);
     setInputPrompt('');
+    setMentorError(null);
     setIsLoading(true);
 
     try {
@@ -69,13 +71,9 @@ export const AiMentorView: React.FC = () => {
 
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (err) {
-      const errorMessage: AiMentorMessage = {
-        id: `err-${Date.now()}`,
-        role: 'assistant',
-        content: err instanceof Error ? err.message : 'تعذر الاتصال بالخادم. يرجى المحاولة لاحقًا.',
-        timestampIso: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, errorMessage]);
+      setMentorError(
+        err instanceof Error ? err.message : 'تعذر الاتصال بالخادم. يرجى المحاولة لاحقًا.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -107,7 +105,7 @@ export const AiMentorView: React.FC = () => {
             disabled={isLoading}
             className="text-xs px-3 py-1.5 rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface)] hover:bg-[var(--ydc-surface-hover)] text-[var(--ydc-text-secondary)] hover:text-[var(--ydc-text)] text-start cursor-pointer transition-colors max-w-md inline-flex items-center gap-1.5"
           >
-            <Lightbulb className="w-3.5 h-3.5 text-[var(--ydc-brand-gold)] shrink-0" aria-hidden="true" />
+            <Lightbulb className="w-3.5 h-3.5 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
             <span className="truncate">{prompt}</span>
           </button>
         ))}
@@ -169,6 +167,9 @@ export const AiMentorView: React.FC = () => {
               </div>
               <p>{isRtl ? 'جاري إعداد الاستشارة المعمارية بدقة...' : 'Thinking through architectural best practices...'}</p>
             </div>
+          ) : null}
+          {mentorError ? (
+            <ErrorAlert errors={[mentorError]} onDismiss={() => setMentorError(null)} />
           ) : null}
         </div>
 

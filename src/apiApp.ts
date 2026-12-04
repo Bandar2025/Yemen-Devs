@@ -10,7 +10,7 @@ import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import sharp from 'sharp';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
   aiMentorQuerySchema,
   changeEmailSchema,
@@ -776,54 +776,106 @@ export function createApiApp(): express.Express {
     }
 
     const prompt = parsed.data.prompt;
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
 
-    if (apiKey) {
-      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    if (!apiKey) {
+      res.status(503).json({
+        ok: false,
+        error:
+          'خدمة المرشد الذكي غير مفعّلة حالياً: يرجى إضافة مفتاح GEMINI_API_KEY في لوحة Settings > Secrets.',
+      });
+      return;
+    }
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+
+    const systemInstruction =
+      'أنت المرشد التقني المعماري لمنصة Yemen Devs (ملتقى مبرمجي اليمن). مهمتك تقديم استشارات هندسية متقدمة، مراجعة الأكواد، نصائح معمارية الويب وقواعد بيانات PostgreSQL وسياسات RLS وتطبيقات Offline-First. تحدث بلغة عربية تقنية واضحة ومباشرة مع أمثلة كود مدققة.';
+
+    const maxAttempts = 2;
+    const attemptTimeoutMs = 25_000;
+    let lastError: unknown = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timeoutHandle = setTimeout(() => {
+        controller.abort(new Error(`Gemini request timed out after ${attemptTimeoutMs}ms`));
+      }, attemptTimeoutMs);
+
       try {
-        const ai = new GoogleGenAI({ apiKey });
-        const timeoutPromise = new Promise<never>((_, reject) => {
-          timeoutHandle = setTimeout(() => {
-            reject(new Error('Gemini request timed out after 8000ms'));
-          }, 8000);
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            abortSignal: controller.signal,
+          },
         });
-        const response = await Promise.race([
-          ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: prompt,
-            config: {
-              systemInstruction:
-                'أنت المرشد التقني المعماري لمنصة Yemen Devs (ملتقى مبرمجي اليمن). مهمتك تقديم استشارات هندسية متقدمة، مراجعة الأكواد، نصائح معمارية الويب وقواعد بيانات PostgreSQL وسياسات RLS وتطبيقات Offline-First. تحدث بلغة عربية تقنية واضحة ومباشرة مع أمثلة كود مدققة.',
-            },
-          }),
-          timeoutPromise,
-        ]);
-        const reply = response.text || 'عذرًا، لم أتمكن من استخراج إجابة مناسبة في الوقت الحالي.';
+
+        clearTimeout(timeoutHandle);
+
+        const reply =
+          response.text?.trim() ||
+          'عذرًا، لم أتمكن من استخراج إجابة مناسبة في الوقت الحالي.';
         res.json({ ok: true, data: { reply, source: 'gemini' } });
         return;
       } catch (err) {
-        console.error('Gemini API call failed, falling back to local expert engine:', err);
-      } finally {
-        if (timeoutHandle !== undefined) {
-          clearTimeout(timeoutHandle);
+        clearTimeout(timeoutHandle);
+        lastError = err;
+
+        const message = err instanceof Error ? err.message : String(err);
+        const isClientConfigError =
+          message.includes('API_KEY_INVALID') ||
+          message.includes('PERMISSION_DENIED') ||
+          message.includes('400') ||
+          message.includes('403') ||
+          message.includes('404');
+
+        if (isClientConfigError || attempt === maxAttempts) {
+          break;
         }
+
+        await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
       }
     }
 
-    // Local Domain Knowledge Engine Fallback
-    const lower = prompt.toLowerCase();
-    let reply = '';
-    if (lower.includes('rls') || lower.includes('policy') || lower.includes('أمان') || lower.includes('security')) {
-      reply = `🛡️ **دليل أمان وتصميم سياسات RLS في PostgreSQL:**\n\n1. **مبدأ الحظر الافتراضي (Default Deny):**\n\`\`\`sql\nALTER TABLE projects ENABLE ROW LEVEL SECURITY;\n\`\`\`\n2. **سياسة القراءة للجميع وسياسة الكتابة للمالك فقط:**\n\`\`\`sql\nCREATE POLICY "public_can_view_projects" ON projects FOR SELECT USING (true);\nCREATE POLICY "owner_can_manage_projects" ON projects FOR ALL TO authenticated USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);\n\`\`\`\n3. **فهرسة حقول التحقق:** تأكد دائمًا من إنشاء Index على \`owner_id\` أو \`user_id\` لمنع فحص كامل الجدول (Full Table Scan).`;
-    } else if (lower.includes('offline') || lower.includes('اتصال') || lower.includes('pwa') || lower.includes('متقطع')) {
-      reply = `⚡ **معمارية تطبيقات الويب للاتصال المتقطع (Offline-First):**\n\n- **التخزين المحلي الأولي (Local-First):** يجب أن يكتب المستخدم دائمًا إلى مخزن المتصفح (IndexedDB / safeStorage) أولاً لضمان عدم فقدان أي مدخلات عند انقطاع الإنترنت.\n- **قوائم الانتظار والمزامنة (Outbox Pattern):** يتم الاحتفاظ بالعمليات المعلقة في طابور محلي ومحاولة إرسالها للخدمة الخلفية بمجرد عودة \`navigator.onLine\`.\n- **حل التعارضات:** استخدام الحقول الزمنية \`updated_at\` أو خوارزميات CRDTs لتسوية الاختلافات بدون تعريض سلامة البيانات للخطر.`;
-    } else if (lower.includes('طبقات') || lower.includes('معمارية') || lower.includes('layer') || lower.includes('architecture')) {
-      reply = `🏛️ **معمارية الطبقات الأربع عشرة (14-Layers Architecture):**\n\n- **عزل النواة (Core Isolation):** طبقات Domain (08) وBusiness Rules (09) وValidation (10) وContracts (11) نقية تمامًا، لا تعتمد على React أو Express أو المتصفح.\n- **فصل العرض عن البيانات:** واجهات React في (02) تستخدم Context Providers في (04) دون التعامل المباشر مع استدعاءات الشبكة الخارجية.\n- **استقرار الاختبارات:** هذه الهيكلية تسمح بتشغيل مئات الاختبارات في أجزاء من الثانية دون الحاجة إلى تشغيل خوادم وهمية.`;
-    } else {
-      reply = `💡 **استشارة مهندس Yemen Devs:**\n\nبناءً على سؤالك حول "${prompt.slice(0, 80)}..."، إليك أهم التوصيات العملية:\n\n1. **التحقق من صحة المدخلات في الطرفين:** استخدم مكتبات مثل Zod في الواجهة والخادم معًا لمطابقة العقود الصارمة ومنع تسرب البيانات الملوثة.\n2. **تقليل حجم حزمة العميل (Bundle Size):** احرص على استخدام dynamic import للواجهات الثقيلة والاعتماد على خطوط وأيقونات SVG محلية.\n3. **عزل الأسرار:** لا تضع أي مفاتيح API خاصة أو كلمات سر في الواجهة الأمامية؛ مرر كل العمليات عبر خادم Express BFF باستخدام جلسات HttpOnly آمنة.`;
+    const errorMessage = lastError instanceof Error ? lastError.message : String(lastError);
+    if (errorMessage.includes('API_KEY_INVALID') || errorMessage.includes('PERMISSION_DENIED')) {
+      res.status(403).json({
+        ok: false,
+        error: 'تعذر التحقق من صلاحية مفتاح Gemini API. يرجى مراجعة الإعداد في Settings > Secrets.',
+      });
+      return;
     }
 
-    res.json({ ok: true, data: { reply, source: 'local-knowledge' } });
+    if (errorMessage.includes('RESOURCE_EXHAUSTED') || errorMessage.includes('429')) {
+      res.status(429).json({
+        ok: false,
+        error: 'تم استنفاد حصة الطلبات المؤقتة لخدمة Gemini. يرجى المحاولة بعد قليل.',
+      });
+      return;
+    }
+
+    if (errorMessage.includes('timed out') || errorMessage.includes('AbortError')) {
+      res.status(504).json({
+        ok: false,
+        error: 'استغرق الاتصال بخدمة الذكاء الاصطناعي وقتًا أطول من المتوقع. يرجى المحاولة مرة أخرى.',
+      });
+      return;
+    }
+
+    res.status(502).json({
+      ok: false,
+      error: 'تعذر إكمال طلب المرشد الذكي في الوقت الحالي. يرجى المحاولة لاحقًا.',
+    });
   });
 
   // Global API error guard

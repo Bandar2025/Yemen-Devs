@@ -2,6 +2,7 @@ import React from 'react';
 import {
   BookOpen,
   Cpu,
+  FlaskConical,
   FolderGit2,
   HelpCircle,
   Home,
@@ -25,6 +26,8 @@ export function renderRouteIcon(id: RouteId, className = 'w-4 h-4 shrink-0'): Re
       return <FolderGit2 className={className} aria-hidden="true" />;
     case 'tools':
       return <Wrench className={className} aria-hidden="true" />;
+    case 'lab':
+      return <FlaskConical className={className} aria-hidden="true" />;
     case 'ai-updates':
       return <Cpu className={className} aria-hidden="true" />;
     case 'groups':

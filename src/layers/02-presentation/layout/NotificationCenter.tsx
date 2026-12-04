@@ -22,6 +22,7 @@ import type {
 interface NotificationCenterProps {
   readonly onNavigate: (id: RouteId) => void;
   readonly onNavigatePath?: (path: string) => void;
+  readonly externalOpenSignal?: number;
 }
 
 function formatRelativeTime(iso: string, isRtl: boolean): string {
@@ -53,7 +54,7 @@ function renderNotificationTypeIcon(type: NotificationType) {
         />
       );
     case 'project_star':
-      return <Star className="w-3.5 h-3.5 text-[var(--ydc-brand-gold)]" aria-hidden="true" />;
+      return <Star className="w-3.5 h-3.5 text-[var(--ydc-accent-text)]" aria-hidden="true" />;
     case 'comment':
     default:
       return (
@@ -65,6 +66,7 @@ function renderNotificationTypeIcon(type: NotificationType) {
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   onNavigate,
   onNavigatePath,
+  externalOpenSignal = 0,
 }) => {
   const { isRtl, setActiveThreadPostId, members, inspectMemberProfile, accessBoundary } =
     useCommunityState();
@@ -86,8 +88,18 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (externalOpenSignal > 0) {
+      setOpen(true);
+    }
+  }, [externalOpenSignal]);
+
+  useEffect(() => {
     if (!open) return;
     const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-notifications-trigger="true"]')) {
+        return;
+      }
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
@@ -174,7 +186,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
         {unreadCount > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--ydc-accent-hover)] dark:bg-[var(--ydc-accent)] text-[var(--ydc-primary-contrast)] text-[10px] font-bold font-mono-tabular inline-flex items-center justify-center shadow-xs"
+            className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] text-[10px] font-bold font-mono-tabular inline-flex items-center justify-center shadow-xs"
           >
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>

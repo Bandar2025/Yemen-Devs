@@ -8,6 +8,7 @@ export type RouteId =
   | 'qa'
   | 'projects'
   | 'tools'
+  | 'lab'
   | 'ai-updates'
   | 'groups'
   | 'learning'

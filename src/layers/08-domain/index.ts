@@ -6,4 +6,5 @@ export * from './notification';
 export * from './lab';
 export * from './userSpace';
 export * from './learningCatalog';
+export * from './tools';
 

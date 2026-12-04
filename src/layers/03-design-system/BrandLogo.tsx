@@ -18,33 +18,30 @@ const MARK_SIZES = {
 export const BrandMark: React.FC<BrandMarkProps> = ({ size = 'md', className = '' }) => {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-xl bg-[#0F1D42] dark:bg-[#132450] border border-[#1E3368] shadow-xs shrink-0 select-none ${MARK_SIZES[size]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-xl bg-gradient-to-br from-[#8f94fb] via-[#6d74f7] to-[#38bdf8] border border-white/25 text-white shadow-md shadow-indigo-500/25 shrink-0 select-none ${MARK_SIZES[size]} ${className}`}
       aria-hidden="true"
     >
       <svg
         viewBox="0 0 40 40"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-[70%] h-[70%]"
+        className="w-[68%] h-[68%]"
       >
-        {/* Architectural heritage keystone apex */}
-        <path d="M20 4.5L25.5 10.5H14.5L20 4.5Z" fill="#F59E0B" />
-        {/* Developer chevron forming the Y arms */}
+        <path d="M20 5L24.8 10.5H15.2L20 5Z" fill="rgba(255,255,255,0.9)" />
         <path
-          d="M10.5 14L20 24L29.5 14"
-          stroke="#2DD4BF"
+          d="M10.5 14.5L20 24.5L29.5 14.5"
+          stroke="#FFFFFF"
           strokeWidth="3.5"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        {/* Monogram stem + subtle code node */}
         <path
-          d="M20 24V34.5"
-          stroke="#2DD4BF"
+          d="M20 24.5V34.5"
+          stroke="#FFFFFF"
           strokeWidth="3.5"
           strokeLinecap="round"
         />
-        <circle cx="20" cy="34.5" r="2" fill="#F8FAFC" />
+        <circle cx="20" cy="34.5" r="2" fill="#E0F2FE" />
       </svg>
     </span>
   );

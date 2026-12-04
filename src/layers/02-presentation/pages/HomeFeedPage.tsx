@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpLeft,
   BookOpen,
@@ -33,11 +33,13 @@ import { PostCard } from '../components/PostCard';
 interface HomeFeedPageProps {
   readonly onNavigate: (id: RouteId) => void;
   readonly onNavigatePath?: (path: string) => void;
+  readonly autoOpenComposerKey?: number;
 }
 
 export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   onNavigate,
   onNavigatePath,
+  autoOpenComposerKey = 0,
 }) => {
   const {
     isRtl,
@@ -66,6 +68,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   const [tagsRaw, setTagsRaw] = useState('');
   const [draftSavedNotice, setDraftSavedNotice] = useState(false);
   const [formErrors, setFormErrors] = useState<readonly string[]>([]);
+  const composerSectionRef = useRef<HTMLDivElement | null>(null);
 
   const previewMember = membersById.get(accessBoundary.previewProfileId);
   const memberName = session.isAuthenticated && session.user
@@ -117,6 +120,19 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   useEffect(() => {
     setVisibleCount(6);
   }, [globalSearch]);
+
+  useEffect(() => {
+    if (autoOpenComposerKey <= 0) return;
+    setComposerExpanded(true);
+    const timer = window.setTimeout(() => {
+      composerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const titleInput = document.getElementById('home-post-title');
+      if (titleInput instanceof HTMLInputElement) {
+        titleInput.focus();
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [autoOpenComposerKey]);
 
   const feedPosts = useMemo(
     () =>
@@ -171,7 +187,11 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
         <div className="xl:col-span-8 space-y-6 min-w-0">
           {/* Visitor Hero vs Signed-in Member Welcome */}
           {!session.isAuthenticated ? (
-            <Card as="section" aria-label={isRtl ? 'مقدمة منصة Yemen Devs' : 'Yemen Devs Overview'} className="space-y-5">
+            <Card
+              as="section"
+              aria-label={isRtl ? 'مقدمة منصة Yemen Devs' : 'Yemen Devs Overview'}
+              className="space-y-5 bg-gradient-to-br from-indigo-50/90 via-white/95 to-white dark:from-[#8c94ff]/12 dark:via-[#1c2030]/92 dark:to-[#1c2030]/92 border-indigo-200/75 dark:border-[#8c94ff]/25"
+            >
               <div className="flex items-start gap-4 min-w-0">
                 <BrandMark size="lg" />
                 <div className="min-w-0 text-start space-y-1.5">
@@ -252,7 +272,12 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--ydc-border)]">
                 <div className="flex flex-wrap items-center gap-2">
                   {onNavigatePath ? (
-                    <Button variant="primary" size="sm" onClick={() => onNavigatePath('/register')}>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="ydc-cta-gradient"
+                      onClick={() => onNavigatePath('/register')}
+                    >
                       <UserPlus className="w-4 h-4" aria-hidden="true" />
                       <span>{isRtl ? 'انضم للمجتمع' : 'Join Community'}</span>
                     </Button>
@@ -274,7 +299,11 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
               </div>
             </Card>
           ) : (
-            <Card as="section" aria-label={isRtl ? 'ترحيب العضو' : 'Member Welcome'}>
+            <Card
+              as="section"
+              aria-label={isRtl ? 'ترحيب العضو' : 'Member Welcome'}
+              className="bg-gradient-to-br from-indigo-50/90 via-white/95 to-white dark:from-[#8c94ff]/12 dark:via-[#1c2030]/92 dark:to-[#1c2030]/92 border-indigo-200/75 dark:border-[#8c94ff]/25"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-4 min-w-0">
                   <BrandMark size="lg" />
@@ -306,6 +335,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                   <Button
                     variant="primary"
                     size="sm"
+                    className="ydc-cta-gradient"
                     onClick={() => setComposerExpanded(true)}
                   >
                     <PenSquare className="w-4 h-4" aria-hidden="true" />
@@ -324,6 +354,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
           ) : null}
 
           {/* Smart Expandable Local-Draft Composer */}
+          <div ref={composerSectionRef}>
           <Card as="section" aria-label={isRtl ? 'إنشاء منشور تجريبي' : 'Create Local Post'}>
             {!composerExpanded ? (
               <div className="flex items-center gap-3">
@@ -436,6 +467,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
               </form>
             )}
           </Card>
+          </div>
 
           {/* Feed Tabs & Active Search Indicator */}
           <div className="flex flex-wrap items-center justify-between gap-3">

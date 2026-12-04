@@ -9,6 +9,7 @@ import type {
   CuratedSite,
   DailyChallenge,
   InteractiveToolMeta,
+  LabToolDefinition,
   LanguageGuide,
   ProjectIdea,
   RoadmapTrack,
@@ -28,6 +29,7 @@ export interface ICommunityRepository {
   getLearningResources(): readonly LearningResource[];
   getProjectIdeas?(): readonly ProjectIdea[];
   getInteractiveTools?(): readonly InteractiveToolMeta[];
+  getLabTools?(): readonly LabToolDefinition[];
   getLanguageGuides?(): readonly LanguageGuide[];
   getRoadmapTracks?(): readonly RoadmapTrack[];
   getDailyChallenges?(): readonly DailyChallenge[];

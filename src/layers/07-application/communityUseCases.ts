@@ -10,6 +10,7 @@ import type {
   FeedSortTab,
   GlobalSearchResults,
   InteractiveToolMeta,
+  LabToolDefinition,
   LanguageGuide,
   MemberProfile,
   ProjectIdea,
@@ -22,6 +23,7 @@ import {
   filterDiscussions,
   filterGroups,
   filterInteractiveTools,
+  filterLabTools,
   filterLearningResources,
   filterMembers,
   filterProjectIdeas,
@@ -83,6 +85,10 @@ export class CommunityUseCases {
 
   getInteractiveTools(): readonly InteractiveToolMeta[] {
     return this.repository.getInteractiveTools?.() ?? [];
+  }
+
+  getLabTools(): readonly LabToolDefinition[] {
+    return this.repository.getLabTools?.() ?? [];
   }
 
   getLanguageGuides(): readonly LanguageGuide[] {
@@ -297,5 +303,6 @@ export class CommunityUseCases {
   readonly filterMembers = filterMembers;
   readonly filterProjectIdeas = filterProjectIdeas;
   readonly filterInteractiveTools = filterInteractiveTools;
+  readonly filterLabTools = filterLabTools;
   readonly isSafeHttpsUrl = isSafeHttpsUrl;
 }

@@ -18,6 +18,7 @@ interface AppShellProps {
   } | null;
   readonly onNavigate: (id: RouteId) => void;
   readonly onNavigatePath?: (path: string) => void;
+  readonly onCreateNew?: () => void;
   readonly children: React.ReactNode;
 }
 
@@ -26,11 +27,13 @@ export const AppShell: React.FC<AppShellProps> = ({
   standaloneLabel,
   onNavigate,
   onNavigatePath,
+  onCreateNew,
   children,
 }) => {
   const { isRtl, sessionToast, dismissToast } = useCommunityState();
   const [tabletCollapsed, setTabletCollapsed] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [notificationsOpenSignal, setNotificationsOpenSignal] = useState(0);
 
   const routeTransitionKey = standaloneLabel?.path ?? currentRoute.id;
   const isFirstRenderRef = useRef(true);
@@ -47,22 +50,42 @@ export const AppShell: React.FC<AppShellProps> = ({
     }
   }, [routeTransitionKey]);
 
+  const handleCreateAction = () => {
+    if (onCreateNew) {
+      onCreateNew();
+    } else {
+      onNavigate('home');
+    }
+  };
+
   return (
-    <div className="min-h-screen flex bg-[var(--ydc-bg)] text-[var(--ydc-text)]">
+    <div className="relative min-h-screen flex bg-[var(--ydc-bg)] text-[var(--ydc-text)] overflow-x-clip">
+      {/* Subtle Indigo & Cyan Atmospheric Glow Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        <div className="absolute -top-32 start-1/3 w-[520px] h-[360px] rounded-full bg-[#8c94ff]/12 dark:bg-[#8c94ff]/14 blur-[120px]" />
+        <div className="hidden dark:block absolute top-1/4 -end-24 w-[380px] h-[380px] rounded-full bg-cyan-400/10 blur-[130px]" />
+      </div>
+
       <Sidebar
         currentRouteId={currentRoute.id}
+        standalonePath={standaloneLabel?.path ?? null}
         onNavigate={onNavigate}
         onNavigatePath={onNavigatePath}
         collapsed={tabletCollapsed}
         onToggleCollapse={() => setTabletCollapsed((prev) => !prev)}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         <Topbar
           currentRoute={currentRoute}
           standaloneLabel={standaloneLabel}
           onNavigate={onNavigate}
           onNavigatePath={onNavigatePath}
+          onCreateNew={handleCreateAction}
+          notificationsOpenSignal={notificationsOpenSignal}
         />
 
         <main className="flex-1 min-w-0 logical-pad-page pb-24 md:pb-10 max-w-[1240px] w-full mx-auto">
@@ -77,6 +100,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         onNavigate={onNavigate}
         moreOpen={mobileMoreOpen}
         onToggleMore={() => setMobileMoreOpen((prev) => !prev)}
+        onCreateNew={handleCreateAction}
+        onOpenNotifications={() => setNotificationsOpenSignal((n) => n + 1)}
       />
 
       <MobileMoreSheet

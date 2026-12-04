@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   ChevronDown,
+  LogIn,
+  Moon,
   PanelRightClose,
   PanelRightOpen,
   Settings,
-  ShieldCheck,
+  Sun,
+  UserPlus,
 } from 'lucide-react';
 import { BrandLockup, BrandMark } from '../../03-design-system';
 import { useAuth, useCommunityState } from '../../04-ui-state';
@@ -14,6 +17,7 @@ import { renderRouteIcon } from './navIcons';
 
 interface SidebarProps {
   readonly currentRouteId: RouteId;
+  readonly standalonePath?: string | null;
   readonly onNavigate: (id: RouteId) => void;
   readonly onNavigatePath?: (path: string) => void;
   readonly collapsed: boolean;
@@ -25,49 +29,45 @@ const SECTION_GROUPS: readonly {
   readonly titleAr: string;
   readonly titleEn: string;
   readonly ids: readonly RouteId[];
+  readonly includeSettings?: boolean;
 }[] = [
   {
     id: 'community',
     titleAr: 'المجتمع',
     titleEn: 'Community',
-    ids: ['home', 'discussions', 'qa', 'groups'],
+    ids: ['home', 'discussions', 'qa', 'projects', 'groups'],
   },
   {
-    id: 'build-learn',
-    titleAr: 'البناء والتعلم',
-    titleEn: 'Build & Learn',
-    ids: ['projects', 'learning'],
+    id: 'learn-tools',
+    titleAr: 'التعلم والأدوات',
+    titleEn: 'Learning & Tools',
+    ids: ['learning', 'lab', 'tools', 'ai-updates', 'members'],
   },
   {
-    id: 'lab-ai',
-    titleAr: 'مختبر المطور والذكاء',
-    titleEn: 'Lab & AI',
-    ids: ['tools', 'ai-updates'],
-  },
-  {
-    id: 'members-space',
-    titleAr: 'الأعضاء ومساحتي',
-    titleEn: 'Members & Space',
-    ids: ['members', 'profile'],
+    id: 'my-account',
+    titleAr: 'حسابي',
+    titleEn: 'My Account',
+    ids: ['profile'],
+    includeSettings: true,
   },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentRouteId,
+  standalonePath,
   onNavigate,
   onNavigatePath,
   collapsed,
   onToggleCollapse,
 }) => {
-  const { isRtl } = useCommunityState();
+  const { isRtl, theme, toggleTheme } = useCommunityState();
   const { session } = useAuth();
   const routesById = new Map<RouteId, RouteMeta>(APP_ROUTES.map((r) => [r.id, r]));
 
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     community: true,
-    'build-learn': true,
-    'lab-ai': true,
-    'members-space': true,
+    'learn-tools': true,
+    'my-account': true,
   });
 
   useEffect(() => {
@@ -86,15 +86,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }));
   };
 
+  const isSettingsActive = Boolean(
+    standalonePath?.startsWith('/settings') || standalonePath === '/login',
+  );
+
   return (
     <aside
       aria-label={isRtl ? 'القائمة الرئيسية' : 'Main Navigation'}
-      className={`hidden md:flex flex-col shrink-0 sticky top-0 h-screen bg-[var(--ydc-surface)] logical-sidebar-border transition-[width] duration-200 ${
-        collapsed ? 'w-[76px]' : 'w-[264px]'
+      className={`hidden md:flex flex-col shrink-0 sticky top-0 h-screen z-20 ydc-sidebar-glass transition-[width] duration-200 ${
+        collapsed ? 'w-[78px]' : 'w-[268px]'
       }`}
     >
       <div
-        className={`flex items-center h-16 border-b border-[var(--ydc-border)] ${
+        className={`flex items-center h-16 border-b border-[var(--ydc-sidebar-border)] ${
           collapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'
         }`}
       >
@@ -150,17 +154,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           const isGroupOpen = collapsed || (expandedGroups[group.id] ?? true);
 
           return (
-            <div key={group.id} className="space-y-1">
+            <div key={group.id} className="space-y-1.5">
               {!collapsed ? (
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.id)}
                   aria-expanded={isGroupOpen}
-                  className="w-full px-2.5 py-1 flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wide text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)] rounded-lg cursor-pointer transition-colors"
+                  className="w-full px-2.5 py-1 flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 rounded-lg cursor-pointer transition-colors"
                 >
                   <span className="truncate">{isRtl ? group.titleAr : group.titleEn}</span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                    className={`w-3.5 h-3.5 shrink-0 opacity-80 transition-transform duration-150 ${
                       isGroupOpen ? 'rotate-0' : '-rotate-90'
                     }`}
                     aria-hidden="true"
@@ -173,7 +177,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {group.ids.map((id) => {
                     const route = routesById.get(id);
                     if (!route) return null;
-                    const isActive = route.id === currentRouteId;
+                    const isActive = !standalonePath && route.id === currentRouteId;
                     const label = isRtl ? route.labelAr : route.labelEn;
 
                     return (
@@ -183,19 +187,58 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onClick={() => onNavigate(route.id)}
                         aria-current={isActive ? 'page' : undefined}
                         title={collapsed ? label : undefined}
-                        className={`w-full min-h-[42px] flex items-center gap-3 px-3 py-2 rounded-xl text-[13.5px] transition-[background-color,color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
+                        className={`group w-full min-h-[44px] flex items-center gap-3 px-2.5 py-1.5 rounded-xl text-[13.5px] transition-[background-color,border-color,color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
                           isActive
-                            ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] font-semibold shadow-xs'
-                            : 'text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)] font-medium'
+                            ? 'bg-gradient-to-l from-indigo-500/14 via-indigo-400/8 to-cyan-400/8 dark:from-[#8c94ff]/22 dark:via-[#6d74f7]/14 dark:to-cyan-500/10 text-[#3730a3] dark:text-white border border-indigo-400/50 dark:border-[#8c94ff]/40 shadow-[0_6px_18px_-8px_rgba(99,102,241,0.28)] dark:shadow-[0_0_22px_-6px_rgba(140,148,255,0.42)] font-semibold'
+                            : 'text-[var(--ydc-text-secondary)] border border-transparent hover:bg-white/60 dark:hover:bg-white/[0.05] hover:border-[var(--ydc-border)] hover:text-[var(--ydc-text)] font-medium'
                         } ${collapsed ? 'justify-center px-0' : 'justify-start'}`}
                       >
-                        {renderRouteIcon(route.id)}
+                        <span
+                          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-[background-color,border-color,color,box-shadow] duration-150 ${
+                            isActive
+                              ? 'bg-indigo-500/15 dark:bg-[#8c94ff]/20 text-[#555ee3] dark:text-[#a5adff] border border-indigo-400/40 dark:border-[#8c94ff]/45'
+                              : 'bg-[var(--ydc-surface-muted)]/80 text-[var(--ydc-text-secondary)] border border-[var(--ydc-border)] group-hover:border-indigo-400/40 dark:group-hover:border-[#8c94ff]/35 group-hover:text-[var(--ydc-accent-text)]'
+                          }`}
+                        >
+                          {renderRouteIcon(route.id, 'w-4 h-4 shrink-0')}
+                        </span>
                         {!collapsed ? (
                           <span className="truncate whitespace-nowrap">{label}</span>
                         ) : null}
                       </button>
                     );
                   })}
+
+                  {group.includeSettings && onNavigatePath ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigatePath(session.isAuthenticated ? '/settings/profile' : '/login')
+                      }
+                      aria-current={isSettingsActive ? 'page' : undefined}
+                      title={collapsed ? (isRtl ? 'الإعدادات' : 'Settings') : undefined}
+                      className={`group w-full min-h-[44px] flex items-center gap-3 px-2.5 py-1.5 rounded-xl text-[13.5px] transition-[background-color,border-color,color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
+                        isSettingsActive
+                          ? 'bg-gradient-to-l from-indigo-500/14 via-indigo-400/8 to-cyan-400/8 dark:from-[#8c94ff]/22 dark:via-[#6d74f7]/14 dark:to-cyan-500/10 text-[#3730a3] dark:text-white border border-indigo-400/50 dark:border-[#8c94ff]/40 shadow-[0_6px_18px_-8px_rgba(99,102,241,0.28)] dark:shadow-[0_0_22px_-6px_rgba(140,148,255,0.42)] font-semibold'
+                          : 'text-[var(--ydc-text-secondary)] border border-transparent hover:bg-white/60 dark:hover:bg-white/[0.05] hover:border-[var(--ydc-border)] hover:text-[var(--ydc-text)] font-medium'
+                      } ${collapsed ? 'justify-center px-0' : 'justify-start'}`}
+                    >
+                      <span
+                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-[background-color,border-color,color,box-shadow] duration-150 ${
+                          isSettingsActive
+                            ? 'bg-indigo-500/15 dark:bg-[#8c94ff]/20 text-[#555ee3] dark:text-[#a5adff] border border-indigo-400/40 dark:border-[#8c94ff]/45'
+                            : 'bg-[var(--ydc-surface-muted)]/80 text-[var(--ydc-text-secondary)] border border-[var(--ydc-border)] group-hover:border-indigo-400/40 dark:group-hover:border-[#8c94ff]/35 group-hover:text-[var(--ydc-accent-text)]'
+                        }`}
+                      >
+                        <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      </span>
+                      {!collapsed ? (
+                        <span className="truncate whitespace-nowrap">
+                          {isRtl ? 'الإعدادات' : 'Settings'}
+                        </span>
+                      ) : null}
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -204,13 +247,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {!collapsed ? (
-        <div className="p-3.5 border-t border-[var(--ydc-border)]">
+        <div className="p-3 border-t border-[var(--ydc-sidebar-border)] space-y-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="w-full min-h-[38px] flex items-center justify-center gap-2 rounded-xl ydc-glass-control dark:bg-[#1c2136]/90 hover:border-[var(--ydc-border-strong)] px-3 py-2 text-xs font-semibold text-[var(--ydc-text-secondary)] hover:text-[var(--ydc-text)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
+          >
+            {theme === 'light' ? (
+              <>
+                <Moon className="w-3.5 h-3.5 text-[#555ee3] shrink-0" aria-hidden="true" />
+                <span>{isRtl ? 'الوضع الداكن' : 'Dark Mode'}</span>
+              </>
+            ) : (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                <span>{isRtl ? 'الوضع الفاتح' : 'Light Mode'}</span>
+              </>
+            )}
+          </button>
+
           {onNavigatePath ? (
             session.isAuthenticated && session.user ? (
               <button
                 type="button"
                 onClick={() => onNavigatePath('/settings/profile')}
-                className="w-full flex items-center justify-between gap-2 rounded-xl bg-[var(--ydc-surface-muted)]/70 hover:bg-[var(--ydc-surface-muted)] px-3 py-2.5 text-start transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
+                className="w-full flex items-center justify-between gap-2 rounded-xl ydc-glass-control dark:bg-[#1c2136]/90 hover:border-[var(--ydc-border-strong)] px-3 py-2.5 text-start transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[var(--ydc-text)] truncate">
@@ -223,21 +284,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <Settings className="w-4 h-4 text-[var(--ydc-text-muted)] shrink-0" aria-hidden="true" />
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => onNavigatePath('/login')}
-                className="w-full flex items-center gap-2.5 rounded-xl bg-[var(--ydc-surface-muted)]/70 hover:bg-[var(--ydc-surface-muted)] px-3 py-2.5 text-start transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
-              >
-                <ShieldCheck className="w-4 h-4 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[var(--ydc-text)] truncate">
-                    {isRtl ? 'حساب المطور في Yemen Devs' : 'Yemen Devs Account'}
-                  </p>
-                  <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
-                    {isRtl ? 'سجّل الدخول لإدارة ملفك المهني' : 'Sign in to manage your profile'}
-                  </p>
-                </div>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigatePath('/register')}
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl ydc-cta-gradient px-2.5 py-2 text-xs font-bold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
+                >
+                  <UserPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{isRtl ? 'إنشاء حساب' : 'Sign Up'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigatePath('/login')}
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl ydc-glass-control dark:bg-[#1c2136] dark:hover:bg-[#232942] hover:border-[var(--ydc-border-strong)] px-2.5 py-2 text-xs font-semibold text-[var(--ydc-text)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
+                >
+                  <LogIn className="w-3.5 h-3.5 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
+                  <span>{isRtl ? 'دخول' : 'Sign In'}</span>
+                </button>
+              </div>
             )
           ) : (
             <div className="px-1 text-xs text-[var(--ydc-text-muted)] text-start">
@@ -254,4 +318,3 @@ export const Sidebar: React.FC<SidebarProps> = ({
     </aside>
   );
 };
-

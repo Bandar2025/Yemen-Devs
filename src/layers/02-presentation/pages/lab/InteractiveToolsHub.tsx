@@ -213,7 +213,7 @@ export const InteractiveToolsHub: React.FC = () => {
   );
 
   // ── 9. Color Converter ──
-  const [colorHex, setColorHex] = useState('#0d9488');
+  const [colorHex, setColorHex] = useState('#6d74f7');
   const hexToRgb = (hex: string) => {
     const clean = hex.replace('#', '');
     if (clean.length !== 6) return null;
@@ -871,22 +871,22 @@ export const InteractiveToolsHub: React.FC = () => {
                 <span>{colorHex}</span>
               </div>
               <div
-                className="h-20 rounded-xl p-3 flex flex-col justify-end text-white font-mono text-xs font-semibold bg-[#0f1d42] shadow-xs"
+                className="h-20 rounded-xl p-3 flex flex-col justify-end text-white font-mono text-xs font-semibold bg-[#12141e] border border-white/10 shadow-xs"
               >
-                <span>Navy Primary</span>
-                <span className="text-[10px] opacity-75">#0f1d42</span>
+                <span>Dark Canvas</span>
+                <span className="text-[10px] opacity-75">#12141e</span>
               </div>
               <div
-                className="h-20 rounded-xl p-3 flex flex-col justify-end text-white font-mono text-xs font-semibold bg-[#0d9488] shadow-xs"
+                className="h-20 rounded-xl p-3 flex flex-col justify-end text-[#111322] font-mono text-xs font-semibold bg-[#8c94ff] shadow-xs"
               >
-                <span>Teal Accent</span>
-                <span className="text-[10px] opacity-75">#0d9488</span>
+                <span>Indigo Primary</span>
+                <span className="text-[10px] opacity-80">#8c94ff</span>
               </div>
               <div
-                className="h-20 rounded-xl p-3 flex flex-col justify-end text-white font-mono text-xs font-semibold bg-[#d97706] shadow-xs"
+                className="h-20 rounded-xl p-3 flex flex-col justify-end text-[#082f49] font-mono text-xs font-semibold bg-[#38bdf8] shadow-xs"
               >
-                <span>Gold Accent</span>
-                <span className="text-[10px] opacity-75">#d97706</span>
+                <span>Cyan Accent</span>
+                <span className="text-[10px] opacity-80">#38bdf8</span>
               </div>
             </div>
           </div>
@@ -918,17 +918,17 @@ export const InteractiveToolsHub: React.FC = () => {
                 >
                   <rect width="160" height="160" fill="white" />
                   {/* Top-left marker */}
-                  <rect x="16" y="16" width="40" height="40" fill="#0f1d42" rx="4" />
+                  <rect x="16" y="16" width="40" height="40" fill="#12141e" rx="4" />
                   <rect x="24" y="24" width="24" height="24" fill="white" rx="2" />
-                  <rect x="30" y="30" width="12" height="12" fill="#0d9488" rx="2" />
+                  <rect x="30" y="30" width="12" height="12" fill="#6d74f7" rx="2" />
                   {/* Top-right marker */}
-                  <rect x="104" y="16" width="40" height="40" fill="#0f1d42" rx="4" />
+                  <rect x="104" y="16" width="40" height="40" fill="#12141e" rx="4" />
                   <rect x="112" y="24" width="24" height="24" fill="white" rx="2" />
-                  <rect x="118" y="30" width="12" height="12" fill="#0d9488" rx="2" />
+                  <rect x="118" y="30" width="12" height="12" fill="#6d74f7" rx="2" />
                   {/* Bottom-left marker */}
-                  <rect x="16" y="104" width="40" height="40" fill="#0f1d42" rx="4" />
+                  <rect x="16" y="104" width="40" height="40" fill="#12141e" rx="4" />
                   <rect x="24" y="112" width="24" height="24" fill="white" rx="2" />
-                  <rect x="30" y="118" width="12" height="12" fill="#0d9488" rx="2" />
+                  <rect x="30" y="118" width="12" height="12" fill="#6d74f7" rx="2" />
                   {/* QR Data Dots (deterministic hash of qrText) */}
                   {qrCells.map((cell, idx) => (
                     <rect
@@ -938,7 +938,7 @@ export const InteractiveToolsHub: React.FC = () => {
                       width="10"
                       height="10"
                       rx="2"
-                      fill={cell.accent ? '#0d9488' : '#0f1d42'}
+                      fill={cell.accent ? '#6d74f7' : '#12141e'}
                     />
                   ))}
                 </svg>

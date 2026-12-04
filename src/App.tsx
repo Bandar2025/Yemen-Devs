@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   createAuthUseCases,
   createNotificationUseCases,
@@ -6,13 +6,14 @@ import {
   createProfileUseCases,
   getAppMode,
 } from './compositionRoot';
-import { AppShell, HomeFeedPage } from './layers/02-presentation';
+import { AppShell, HomeFeedPage, LaunchScreen } from './layers/02-presentation';
 import { SkeletonBlock } from './layers/03-design-system';
 import {
   AuthProvider,
   CommunityProvider,
   NotificationProvider,
   useAuth,
+  useCommunityState,
 } from './layers/04-ui-state';
 import { useAppRouter, type StandaloneRouteMatch } from './layers/05-routing';
 import type { RouteId } from './layers/08-domain';
@@ -35,6 +36,11 @@ const ProjectsPage = lazy(() =>
 const ToolsPage = lazy(() =>
   import('./layers/02-presentation/pages/ToolsPage').then((m) => ({
     default: m.ToolsPage,
+  })),
+);
+const DevLabPage = lazy(() =>
+  import('./layers/02-presentation/pages/lab/DevLabPage').then((m) => ({
+    default: m.DevLabPage,
   })),
 );
 const AiUpdatesPage = lazy(() =>
@@ -117,6 +123,18 @@ const AuthCallbackPage: React.FC<{ readonly onNavigatePath: (path: string) => vo
 
 const AppContent: React.FC = () => {
   const { currentRoute, standaloneRoute, navigate, navigateToPath } = useAppRouter();
+  const { isRtl } = useCommunityState();
+  const [composerSignal, setComposerSignal] = useState(0);
+  const [launchOpen, setLaunchOpen] = useState(true);
+
+  const handleFinishLaunch = () => {
+    setLaunchOpen(false);
+  };
+
+  const handleCreateNew = () => {
+    navigate('home');
+    setComposerSignal((prev) => prev + 1);
+  };
 
   const renderStandalone = (route: StandaloneRouteMatch) => {
     switch (route.id) {
@@ -149,7 +167,13 @@ const AppContent: React.FC = () => {
   const renderPage = (routeId: RouteId) => {
     switch (routeId) {
       case 'home':
-        return <HomeFeedPage onNavigate={navigate} onNavigatePath={navigateToPath} />;
+        return (
+          <HomeFeedPage
+            onNavigate={navigate}
+            onNavigatePath={navigateToPath}
+            autoOpenComposerKey={composerSignal}
+          />
+        );
       case 'discussions':
         return <DiscussionsPage onNavigate={navigate} />;
       case 'qa':
@@ -158,6 +182,8 @@ const AppContent: React.FC = () => {
         return <ProjectsPage onNavigate={navigate} />;
       case 'tools':
         return <ToolsPage onNavigate={navigate} />;
+      case 'lab':
+        return <DevLabPage />;
       case 'ai-updates':
         return <AiUpdatesPage />;
       case 'groups':
@@ -172,16 +198,20 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <AppShell
-      currentRoute={currentRoute}
-      standaloneLabel={standaloneRoute}
-      onNavigate={navigate}
-      onNavigatePath={navigateToPath}
-    >
-      <Suspense fallback={<SkeletonBlock lines={5} />}>
-        {standaloneRoute ? renderStandalone(standaloneRoute) : renderPage(currentRoute.id)}
-      </Suspense>
-    </AppShell>
+    <>
+      <LaunchScreen open={launchOpen} isRtl={isRtl} onFinish={handleFinishLaunch} />
+      <AppShell
+        currentRoute={currentRoute}
+        standaloneLabel={standaloneRoute}
+        onNavigate={navigate}
+        onNavigatePath={navigateToPath}
+        onCreateNew={handleCreateNew}
+      >
+        <Suspense fallback={<SkeletonBlock lines={5} />}>
+          {standaloneRoute ? renderStandalone(standaloneRoute) : renderPage(currentRoute.id)}
+        </Suspense>
+      </AppShell>
+    </>
   );
 };
 
