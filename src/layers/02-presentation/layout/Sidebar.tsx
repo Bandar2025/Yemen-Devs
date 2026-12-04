@@ -60,7 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   collapsed,
   onToggleCollapse,
 }) => {
-  const { isRtl, theme, toggleTheme } = useCommunityState();
+  const { isRtl, theme, toggleTheme, labTools } = useCommunityState();
   const { session } = useAuth();
   const routesById = new Map<RouteId, RouteMeta>(APP_ROUTES.map((r) => [r.id, r]));
 
@@ -203,7 +203,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           {renderRouteIcon(route.id, 'w-4 h-4 shrink-0')}
                         </span>
                         {!collapsed ? (
-                          <span className="truncate whitespace-nowrap">{label}</span>
+                          <>
+                            <span className="flex-1 truncate whitespace-nowrap text-start">{label}</span>
+                            {route.id === 'lab' ? (
+                              <span className="text-[11px] font-mono-tabular px-1.5 py-0.5 rounded-md bg-[var(--ydc-surface-muted)] text-[var(--ydc-text-muted)] shrink-0">
+                                {labTools.length}
+                              </span>
+                            ) : null}
+                          </>
                         ) : null}
                       </button>
                     );

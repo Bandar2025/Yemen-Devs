@@ -5,7 +5,6 @@ import {
   AuthorAvatar,
   Button,
   Card,
-  DemoNoticeBanner,
   EmptyState,
   ErrorAlert,
   Input,
@@ -69,20 +68,12 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
           <Button
             variant="primary"
             size="md"
+            className="ydc-cta-gradient"
             onClick={() => setComposerOpen((prev) => !prev)}
           >
             <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
-            <span>{isRtl ? 'فتح نقاش جديد (محلي)' : 'Start Local Discussion'}</span>
+            <span>{isRtl ? 'فتح نقاش جديد' : 'Start Discussion'}</span>
           </Button>
-        }
-      />
-
-      <DemoNoticeBanner
-        title={isRtl ? 'حالة النقاشات' : 'Discussions Preview'}
-        message={
-          isRtl
-            ? 'المقترحات والردود المضافة في هذه المرحلة تُعرض محليًا داخل جلستك فقط.'
-            : 'Threads and replies added in Phase 1 remain local to your browser session.'
         }
       />
 

@@ -15,7 +15,6 @@ import {
   AuthorAvatar,
   Button,
   Card,
-  DemoNoticeBanner,
   EmptyState,
   ErrorAlert,
   Input,
@@ -23,7 +22,7 @@ import {
   Select,
   Textarea,
 } from '../../03-design-system';
-import { useAuth, useCommunityState } from '../../04-ui-state';
+import { useCommunityState } from '../../04-ui-state';
 import type { PomodoroSessionState, RouteId } from '../../08-domain';
 import { PostCard } from '../components/PostCard';
 
@@ -59,7 +58,6 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
     toggleFocusTask,
     deleteFocusTask,
   } = useCommunityState();
-  const { session } = useAuth();
 
   const [tab, setTab] = useState<ProfileTab>('posts');
 
@@ -201,17 +199,6 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
 
   return (
     <div className="space-y-6">
-      {!session.isAuthenticated ? (
-        <DemoNoticeBanner
-          title={isRtl ? 'الملف الشخصي ومساحتي (تخزين محلي)' : 'Profile & Personal Space (Local Session)'}
-          message={
-            isRtl
-              ? 'ملاحظاتك ومهام التركيز والمحفوظات تُحفظ محليًا في المتصفح حتى تسجيل الدخول بحسابك.'
-              : 'Your notes, focus tasks, and bookmarks are persisted locally in your browser until you sign in.'
-          }
-        />
-      ) : null}
-
       <Card>
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-5">
           <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
@@ -370,7 +357,7 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                   </p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={() => onNavigate('tools')}>
-                  {isRtl ? 'المختبر' : 'Lab'}
+                  {isRtl ? 'المكتبة' : 'Catalog'}
                 </Button>
               </Card>
             ))}

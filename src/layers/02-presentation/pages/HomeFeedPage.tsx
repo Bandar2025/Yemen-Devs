@@ -18,7 +18,6 @@ import {
   BrandMark,
   Button,
   Card,
-  DemoNoticeBanner,
   EmptyState,
   ErrorAlert,
   Input,
@@ -44,10 +43,9 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   const {
     isRtl,
     useCases,
-    accessBoundary,
     posts,
     projects,
-    tools,
+    labTools,
     aiUpdates,
     membersById,
     globalSearch,
@@ -70,7 +68,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   const [formErrors, setFormErrors] = useState<readonly string[]>([]);
   const composerSectionRef = useRef<HTMLDivElement | null>(null);
 
-  const previewMember = membersById.get(accessBoundary.previewProfileId);
+  const previewMember = membersById.get('demo-user-1');
   const memberName = session.isAuthenticated && session.user
     ? session.user.displayName
     : previewMember
@@ -228,7 +226,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => onNavigate('tools')}
+                  onClick={() => onNavigate('lab')}
                   className="p-2.5 rounded-xl hover:bg-[var(--ydc-surface-muted)]/70 text-start transition-colors cursor-pointer space-y-1 focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
                 >
                   <Wrench className="w-4 h-4 text-[var(--ydc-accent-text)]" aria-hidden="true" />
@@ -236,7 +234,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                     {isRtl ? 'مختبر المطور' : 'Developer Lab'}
                   </p>
                   <p className="text-[11px] text-[var(--ydc-text-muted)] leading-snug">
-                    {isRtl ? '10 أدوات + أفكار + AI' : '10 tools + Idea Lab'}
+                    {isRtl ? `${labTools.length} أداة هندسية فورية` : `${labTools.length} browser utilities`}
                   </p>
                 </button>
 
@@ -294,7 +292,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                   onClick={() => setComposerExpanded(true)}
                 >
                   <PenSquare className="w-4 h-4" aria-hidden="true" />
-                  <span>{isRtl ? 'تجربة النشر السريع' : 'Quick Post Preview'}</span>
+                  <span>{isRtl ? 'منشور جديد' : 'New Post'}</span>
                 </Button>
               </div>
             </Card>
@@ -329,7 +327,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                   <Button variant="secondary" size="sm" onClick={() => onNavigate('projects')}>
                     {isRtl ? 'المشاريع' : 'Projects'}
                   </Button>
-                  <Button variant="secondary" size="sm" onClick={() => onNavigate('tools')}>
+                  <Button variant="secondary" size="sm" onClick={() => onNavigate('lab')}>
                     {isRtl ? 'المختبر' : 'Lab'}
                   </Button>
                   <Button
@@ -345,13 +343,6 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
               </div>
             </Card>
           )}
-
-          {!session.isAuthenticated ? (
-            <DemoNoticeBanner
-              title={isRtl ? 'وضع المعاينة التفاعلية' : 'Interactive Preview'}
-              message={isRtl ? accessBoundary.noticeAr : accessBoundary.noticeEn}
-            />
-          ) : null}
 
           {/* Smart Expandable Local-Draft Composer */}
           <div ref={composerSectionRef}>
@@ -452,9 +443,9 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                         {isRtl ? 'مسح المسودة' : 'Discard'}
                       </Button>
                     ) : null}
-                    <Button type="submit" variant="primary" size="md">
+                    <Button type="submit" variant="primary" size="md" className="ydc-cta-gradient">
                       <Send className="w-4 h-4" aria-hidden="true" />
-                      <span>{isRtl ? 'نشر المعاينة' : 'Publish Preview'}</span>
+                      <span>{isRtl ? 'نشر المشاركة' : 'Publish Post'}</span>
                     </Button>
                   </div>
                 </div>
@@ -630,7 +621,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => onNavigate('tools')}
+                onClick={() => onNavigate('lab')}
                 className="text-xs font-semibold text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <span>{isRtl ? 'المختبر' : 'Lab'}</span>
@@ -638,17 +629,18 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
               </button>
             </div>
             <div className="divide-y divide-[var(--ydc-border)]">
-              {tools.slice(0, 3).map((tool) => (
+              {labTools.slice(0, 4).map((tool) => (
                 <button
                   key={tool.id}
                   type="button"
-                  onClick={() => onNavigate('tools')}
-                  className="w-full text-start py-3.5 first:pt-3.5 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
+                  onClick={() => onNavigate('lab')}
+                  className="w-full text-start py-3 first:pt-3 last:pb-0 hover:opacity-85 transition-opacity cursor-pointer"
                 >
-                  <p className="text-sm font-semibold text-[var(--ydc-text)]">{tool.name}</p>
+                  <p className="text-sm font-semibold text-[var(--ydc-text)]">
+                    {isRtl ? tool.nameAr : tool.nameEn}
+                  </p>
                   <p className="mt-1 text-xs text-[var(--ydc-text-secondary)]">
-                    {isRtl ? tool.categoryAr : tool.categoryEn} ·{' '}
-                    {isRtl ? tool.bestForAr : tool.bestForEn}
+                    {isRtl ? tool.categoryAr : tool.categoryEn} · {isRtl ? tool.nameEn : tool.nameAr}
                   </p>
                 </button>
               ))}

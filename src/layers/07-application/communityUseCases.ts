@@ -11,6 +11,7 @@ import type {
   GlobalSearchResults,
   InteractiveToolMeta,
   LabToolDefinition,
+  LabToolId,
   LanguageGuide,
   MemberProfile,
   ProjectIdea,
@@ -46,23 +47,27 @@ import type {
   IAccessBoundaryContract,
   ICommunityRepository,
   IDraftStorageContract,
+  ILabFavoritesContract,
 } from '../11-repository-contracts';
 
 export interface CommunityUseCasesDeps {
   readonly repository: ICommunityRepository;
   readonly draftStorage: IDraftStorageContract;
   readonly accessBoundary: IAccessBoundaryContract;
+  readonly labFavoritesStorage?: ILabFavoritesContract;
 }
 
 export class CommunityUseCases {
   private readonly repository: ICommunityRepository;
   private readonly draftStorage: IDraftStorageContract;
   private readonly accessBoundary: IAccessBoundaryContract;
+  private readonly labFavoritesStorage?: ILabFavoritesContract;
 
   constructor(deps: CommunityUseCasesDeps) {
     this.repository = deps.repository;
     this.draftStorage = deps.draftStorage;
     this.accessBoundary = deps.accessBoundary;
+    this.labFavoritesStorage = deps.labFavoritesStorage;
   }
 
   getInitialSnapshot(): CommunitySnapshot {
@@ -137,9 +142,9 @@ export class CommunityUseCases {
     const excerpt = body.length > 150 ? `${body.slice(0, 147)}...` : body;
 
     const categoryMap = {
-      feed: { ar: 'مشاركة مجتمعية (محلي)', en: 'Community Post (Local)' },
-      discussion: { ar: 'نقاش مفتوح (محلي)', en: 'Discussion (Local)' },
-      question: { ar: 'سؤال تقني (محلي)', en: 'Tech Question (Local)' },
+      feed: { ar: 'مشاركة مجتمعية', en: 'Community Post' },
+      discussion: { ar: 'نقاش مفتوح', en: 'Discussion' },
+      question: { ar: 'سؤال تقني', en: 'Tech Question' },
     } as const;
 
     const createdPost: CommunityPost = {
@@ -153,8 +158,8 @@ export class CommunityUseCases {
       categoryEn: categoryMap[validated.value.kind].en,
       tags: validated.value.tags,
       createdAtIso: nowIso,
-      createdAtLabelAr: 'الآن (معاينة محلية)',
-      createdAtLabelEn: 'Just now (local preview)',
+      createdAtLabelAr: 'الآن',
+      createdAtLabelEn: 'Just now',
       readMinutes: Math.max(1, Math.ceil(body.split(/\s+/).length / 180)),
       likesCount: 0,
       commentsCount: 0,
@@ -180,10 +185,10 @@ export class CommunityUseCases {
       id: `local-comment-${Date.now()}`,
       postId,
       authorId: snapshot.previewProfileId,
-      authorName: previewMember ? previewMember.nameAr : 'عضو المعاينة التجريبية',
-      authorRole: previewMember ? previewMember.roleTitleAr : 'معاينة محلية',
+      authorName: previewMember ? previewMember.nameAr : 'مطور في المجتمع',
+      authorRole: previewMember ? previewMember.roleTitleAr : 'عضو المجتمع',
       body: validated.value,
-      createdAtLabel: 'الآن (محلي في هذه الجلسة)',
+      createdAtLabel: 'الآن',
       origin: 'local-session',
     };
 
@@ -274,6 +279,14 @@ export class CommunityUseCases {
 
   clearSavedDraft(): void {
     this.draftStorage.clearDraft();
+  }
+
+  loadFavoriteLabTools(): readonly LabToolId[] {
+    return this.labFavoritesStorage?.loadFavoriteToolIds() ?? [];
+  }
+
+  saveFavoriteLabTools(ids: readonly LabToolId[]): void {
+    this.labFavoritesStorage?.saveFavoriteToolIds(ids);
   }
 
   searchCommunity(params: {

@@ -20,6 +20,7 @@ import {
 import {
   LocalStorageBioDraftAdapter,
   LocalStorageDraftAdapter,
+  LocalStorageLabFavoritesAdapter,
 } from './layers/13-persistence';
 
 function getRuntimeEnv(): Record<string, string | undefined> {
@@ -55,6 +56,7 @@ export function createPhaseOneUseCases(authenticated = false): CommunityUseCases
   return new CommunityUseCases({
     repository: new DemoCommunityAdapter(),
     draftStorage: new LocalStorageDraftAdapter(),
+    labFavoritesStorage: new LocalStorageLabFavoritesAdapter(),
     accessBoundary:
       mode === 'production'
         ? new SupabaseAccessBoundaryAdapter(authenticated)

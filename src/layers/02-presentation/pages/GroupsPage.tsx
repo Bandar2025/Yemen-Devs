@@ -89,11 +89,11 @@ export const GroupsPage: React.FC = () => {
                   >
                     {joined
                       ? isRtl
-                        ? 'منضم (معاينة محلية)'
-                        : 'Joined (Local)'
+                        ? 'منضم'
+                        : 'Joined'
                       : isRtl
-                        ? 'انضمام تجريبي'
-                        : 'Join Preview'}
+                        ? 'انضمام للمجموعة'
+                        : 'Join Group'}
                   </Button>
                 </div>
               </Card>

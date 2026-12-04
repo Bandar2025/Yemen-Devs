@@ -85,11 +85,16 @@ export function filterInteractiveTools(
 
 export function filterLabTools(
   tools: readonly LabToolDefinition[],
-  category: LabToolCategory | 'all',
+  category: LabToolCategory | 'all' | 'favorites',
   query: string,
+  favoriteIds?: ReadonlySet<string>,
 ): readonly LabToolDefinition[] {
   return tools.filter((tool) => {
-    if (category !== 'all' && tool.category !== category) return false;
+    if (category === 'favorites') {
+      if (!favoriteIds || !favoriteIds.has(tool.id)) return false;
+    } else if (category !== 'all' && tool.category !== category) {
+      return false;
+    }
     return matchesSearch(query, [
       tool.nameAr,
       tool.nameEn,

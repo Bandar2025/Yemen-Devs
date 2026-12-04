@@ -16,9 +16,6 @@ import {
 import { useCommunityState } from '../../04-ui-state';
 import type { RouteId, ToolLicense } from '../../08-domain';
 
-const InteractiveToolsHub = lazy(() =>
-  import('./lab/InteractiveToolsHub').then((m) => ({ default: m.InteractiveToolsHub })),
-);
 const IdeaLabView = lazy(() =>
   import('./lab/IdeaLabView').then((m) => ({ default: m.IdeaLabView })),
 );
@@ -29,17 +26,17 @@ const AiMentorView = lazy(() =>
   import('./lab/AiMentorView').then((m) => ({ default: m.AiMentorView })),
 );
 
-type LabSectionTab = 'tools' | 'catalog' | 'ideas' | 'workspaces' | 'ai-mentor';
+type LabSectionTab = 'catalog' | 'ideas' | 'workspaces' | 'ai-mentor';
 
 interface ToolsPageProps {
   readonly onNavigate?: (id: RouteId) => void;
 }
 
 export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
-  const { isRtl, useCases, tools, globalSearch, bookmarkedIds, toggleBookmark, setDraftProjectIdea } =
+  const { isRtl, useCases, tools, labTools, globalSearch, bookmarkedIds, toggleBookmark, setDraftProjectIdea } =
     useCommunityState();
 
-  const [activeHubTab, setActiveHubTab] = useState<LabSectionTab>('tools');
+  const [activeHubTab, setActiveHubTab] = useState<LabSectionTab>('catalog');
   const [licenseFilter, setLicenseFilter] = useState<ToolLicense | 'all'>('all');
 
   const filteredCatalogTools = useMemo(
@@ -58,17 +55,21 @@ export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
       {/* Page Header */}
       <PageHeader
         icon={<Wrench className="w-5 h-5" aria-hidden="true" />}
-        title={isRtl ? 'مختبر المطور والأدوات التقنية' : 'Developer Lab & Tooling Hub'}
+        title={isRtl ? 'مكتبة الأدوات والتقنيات' : 'Tech Library & Tooling Catalog'}
         description={
           isRtl
-            ? 'مساحة العمل المتكاملة للمطورين: أدوات فورية داخل المتصفح، كتالوج التقنيات، أفكار المشاريع، بناء البيئات، والمرشد الذكي.'
-            : 'Unified workbench: interactive client-side utilities, tech catalog, idea incubator, stack composer, and AI mentor.'
+            ? 'دليل التقنيات والمكتبات الموصى بها، ومختبر أفكار المشاريع، ومنشئ بيئات العمل، والمرشد الذكي.'
+            : 'Curated tech catalog, project idea incubator, stack workspace builder, and AI architecture mentor.'
         }
         actions={
           onNavigate ? (
-            <Button variant="primary" size="sm" onClick={() => onNavigate('lab')}>
+            <Button variant="primary" size="sm" className="ydc-cta-gradient" onClick={() => onNavigate('lab')}>
               <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{isRtl ? 'فتح مختبر المطور المبسط' : 'Open Developer Lab'}</span>
+              <span>
+                {isRtl
+                  ? `فتح مختبر المطور (${labTools.length} أداة)`
+                  : `Open Developer Lab (${labTools.length})`}
+              </span>
             </Button>
           ) : undefined
         }
@@ -76,11 +77,10 @@ export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
 
       {/* Main Hub Tabs */}
       <SegmentedTabs<LabSectionTab>
-        ariaLabel={isRtl ? 'أقسام مختبر المطور' : 'Developer Lab Sections'}
+        ariaLabel={isRtl ? 'أقسام مكتبة الأدوات' : 'Tooling Library Sections'}
         value={activeHubTab}
         onChange={setActiveHubTab}
         options={[
-          { id: 'tools', label: isRtl ? 'الأدوات التفاعلية' : 'Dev Tools' },
           { id: 'catalog', label: isRtl ? 'كتالوج التقنيات' : 'Tech Catalog' },
           { id: 'ideas', label: isRtl ? 'مختبر الأفكار' : 'Idea Lab' },
           { id: 'workspaces', label: isRtl ? 'بيئات العمل' : 'Workspaces' },
@@ -88,14 +88,7 @@ export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
         ]}
       />
 
-      {/* 1. Interactive Dev Tools Tab */}
-      {activeHubTab === 'tools' ? (
-        <Suspense fallback={<SkeletonBlock lines={5} />}>
-          <InteractiveToolsHub />
-        </Suspense>
-      ) : null}
-
-      {/* 2. Tech Catalog Tab */}
+      {/* 1. Tech Catalog Tab */}
       {activeHubTab === 'catalog' ? (
         <div className="space-y-6">
           <SegmentedTabs<ToolLicense | 'all'>

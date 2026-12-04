@@ -3,34 +3,69 @@ import test from 'node:test';
 import {
   SAMPLE_BASE64_TEXT,
   SAMPLE_COLOR_HEX,
+  SAMPLE_CSV_INPUT,
+  SAMPLE_GRADIENT,
   SAMPLE_HASH_TEXT,
+  SAMPLE_HTML_ENTITIES,
   SAMPLE_JSON_INPUT,
+  SAMPLE_JWT_TOKEN,
   SAMPLE_MARKDOWN_INPUT,
   SAMPLE_REGEX_PRESET,
+  SAMPLE_SEO_INPUT,
+  SAMPLE_SQL_FORMATTER,
+  SAMPLE_SQL_PLAYGROUND,
+  SAMPLE_SQL_TABLES,
   SAMPLE_TEXT_CASE_INPUT,
   SAMPLE_TIMESTAMP_INPUT,
   SAMPLE_URL_INPUT,
+  analyzeCodeMetricsAndConvert,
   analyzeHexColor,
+  analyzeTextStats,
+  auditSecurityHeaders,
+  buildCssGradient,
+  buildSeoBundle,
+  calculateIpv4Subnet,
+  cleanDuplicateLines,
+  computeLineDiff,
+  computeSriIntegrity,
   computeTextHashes,
+  convertJsonToCsv,
+  convertJsonToTypeScript,
+  convertJsonToYamlAndXml,
   convertTimestampInput,
   decodeBase64Text,
+  decodeHtmlEntities,
+  decodeJwtToken,
   decodeUrlText,
   encodeBase64Text,
+  encodeHtmlEntities,
   encodeUrlText,
+  evaluateCronExpression,
   evaluateRegexPattern,
+  executeLocalSqlStatements,
   formatJsonText,
+  formatSqlQuery,
+  generateAlgorithmFrames,
+  generateQrMatrix,
+  generateStrongPassword,
   generateUuidBatch,
   minifyJsonText,
+  parseCsvToJson,
+  parseCurlCommand,
   parseMarkdownBlocks,
+  parseUrlAnatomy,
+  qrMatrixToSvg,
+  runLocalAiCodeAnalysis,
   transformTextCases,
+  validateHttpRequestConfig,
 } from '../src/layers/08-domain';
 import { filterLabTools } from '../src/layers/09-business-rules';
 import { LAB_TOOL_REGISTRY } from '../src/layers/12-data-adapters';
 
-test('LAB_TOOL_REGISTRY exposes 10 unique beginner-friendly tools without code symbols in titles', () => {
-  assert.equal(LAB_TOOL_REGISTRY.length, 10);
+test('LAB_TOOL_REGISTRY exposes 58 unique beginner-friendly tools across 6 categories without code symbols', () => {
+  assert.equal(LAB_TOOL_REGISTRY.length, 58);
   const ids = new Set(LAB_TOOL_REGISTRY.map((t) => t.id));
-  assert.equal(ids.size, 10);
+  assert.equal(ids.size, 58);
 
   for (const tool of LAB_TOOL_REGISTRY) {
     assert.ok(tool.nameAr.trim().length > 0);
@@ -42,8 +77,18 @@ test('LAB_TOOL_REGISTRY exposes 10 unique beginner-friendly tools without code s
     assert.equal(/[{}<>$*]/.test(tool.nameEn), false);
   }
 
-  assert.equal(filterLabTools(LAB_TOOL_REGISTRY, 'security', '').length, 2);
-  assert.equal(filterLabTools(LAB_TOOL_REGISTRY, 'all', 'JSON').length, 1);
+  assert.equal(filterLabTools(LAB_TOOL_REGISTRY, 'data', '').length, 18);
+  assert.equal(filterLabTools(LAB_TOOL_REGISTRY, 'security', '').length, 6);
+  assert.equal(filterLabTools(LAB_TOOL_REGISTRY, 'web', '').length, 18);
+  assert.equal(filterLabTools(LAB_TOOL_REGISTRY, 'network', '').length, 8);
+  assert.equal(filterLabTools(LAB_TOOL_REGISTRY, 'devops', '').length, 7);
+  assert.equal(filterLabTools(LAB_TOOL_REGISTRY, 'ai', '').length, 1);
+
+  assert.ok(filterLabTools(LAB_TOOL_REGISTRY, 'all', 'JSON').length >= 1);
+
+  const favs = new Set(['json-formatter', 'qr-generator'] as const);
+  const favResults = filterLabTools(LAB_TOOL_REGISTRY, 'favorites', '', favs);
+  assert.equal(favResults.length, 2);
 });
 
 test('JSON tool formats, minifies, and reports syntax errors cleanly', () => {
@@ -176,4 +221,117 @@ test('Text case converter transforms identifiers across all naming styles', () =
     assert.equal(res.data.kebabCase, 'yemen-devs-developer-lab-phase-one');
     assert.equal(res.data.constantCase, 'YEMEN_DEVS_DEVELOPER_LAB_PHASE_ONE');
   }
+});
+
+test('Data formats engines convert JSON <-> YAML/XML/TS/CSV cleanly', () => {
+  const yaml = convertJsonToYamlAndXml(SAMPLE_JSON_INPUT, 'yaml');
+  assert.equal(yaml.ok, true);
+  if (yaml.ok) {
+    assert.ok(yaml.data.length > 0);
+  }
+  const xml = convertJsonToYamlAndXml(SAMPLE_JSON_INPUT, 'xml');
+  assert.equal(xml.ok, true);
+  if (xml.ok) {
+    assert.ok(xml.data.includes('<root>'));
+  }
+
+  const ts = convertJsonToTypeScript(SAMPLE_JSON_INPUT);
+  assert.equal(ts.ok, true);
+
+  const jsonFromCsv = parseCsvToJson(SAMPLE_CSV_INPUT);
+  assert.equal(jsonFromCsv.ok, true);
+  if (jsonFromCsv.ok) {
+    const csvBack = convertJsonToCsv(jsonFromCsv.data.json);
+    assert.equal(csvBack.ok, true);
+  }
+});
+
+test('Text & SQL engines format queries, run SQL playground, diff, and count text', () => {
+  const formattedSql = formatSqlQuery(SAMPLE_SQL_FORMATTER, 'pretty');
+  assert.equal(formattedSql.ok, true);
+
+  const sqlRes = executeLocalSqlStatements(SAMPLE_SQL_PLAYGROUND, SAMPLE_SQL_TABLES);
+  assert.equal(sqlRes.ok, true);
+  if (sqlRes.ok) {
+    assert.ok(sqlRes.data.results.length >= 1);
+  }
+
+  const diff = computeLineDiff('a\nb', 'a\nc');
+  assert.ok(diff.added >= 1);
+  assert.ok(diff.removed >= 1);
+  assert.ok(diff.rows.some((r) => r.type === 'removed'));
+
+  const metrics = analyzeTextStats('Hello world from Yemen Devs');
+  assert.equal(metrics.words, 5);
+
+  const dedup = cleanDuplicateLines('alpha\nbeta\nalpha', {
+    caseSensitive: true,
+    trimLines: true,
+    removeEmpty: true,
+    sortMode: 'asc',
+  });
+  assert.equal(dedup.removedCount, 1);
+});
+
+test('Security engines decode JWT, generate passwords, and compute SRI integrity', async () => {
+  const jwt = decodeJwtToken(SAMPLE_JWT_TOKEN);
+  assert.equal(jwt.ok, true);
+
+  const pw = generateStrongPassword({
+    length: 20,
+    uppercase: true,
+    lowercase: true,
+    numbers: true,
+    symbols: true,
+  });
+  assert.equal(pw.ok, true);
+  if (pw.ok) {
+    assert.equal(pw.data.password.length, 20);
+  }
+
+  const sri = await computeSriIntegrity('console.log(1);', 'SHA-384');
+  assert.equal(sri.ok, true);
+  if (sri.ok) {
+    assert.ok(sri.data.startsWith('sha384-'));
+  }
+});
+
+test('QR code generator produces valid SVG vector markup locally', () => {
+  const qr = generateQrMatrix('https://yemendevs.org', 'M');
+  assert.equal(qr.ok, true);
+  if (qr.ok) {
+    assert.ok(qr.data.size >= 21);
+    const svg = qrMatrixToSvg(qr.data.matrix, '#12141e', '#ffffff');
+    assert.ok(svg.startsWith('<svg'));
+  }
+});
+
+test('Web design, Network, DevOps, and AI Lab engines operate deterministically', () => {
+  const ent = encodeHtmlEntities(SAMPLE_HTML_ENTITIES);
+  assert.equal(decodeHtmlEntities(ent), SAMPLE_HTML_ENTITIES);
+
+  const grad = buildCssGradient(SAMPLE_GRADIENT);
+  assert.ok(grad.includes('linear-gradient'));
+
+  const seo = buildSeoBundle(SAMPLE_SEO_INPUT);
+  assert.ok(seo.metaTags.includes('og:title'));
+
+  assert.equal(validateHttpRequestConfig({ method: 'GET', url: 'https://example.com', headersJson: '{}' }).ok, true);
+  assert.equal(parseUrlAnatomy('https://yemendevs.org:8443/lab?cat=data#top').ok, true);
+  assert.equal(parseCurlCommand('curl -X GET "https://example.com/api"').ok, true);
+
+  const subnet = calculateIpv4Subnet('192.168.1.10/24');
+  assert.equal(subnet.ok, true);
+  if (subnet.ok) {
+    assert.equal(subnet.data.usableHosts, 254);
+  }
+
+  assert.equal(auditSecurityHeaders('strict-transport-security: max-age=31536000').score, 20);
+  assert.equal(evaluateCronExpression('0 */6 * * 1-5').ok, true);
+
+  assert.equal(analyzeCodeMetricsAndConvert('function test(a) { return a; }').ok, true);
+  assert.equal(generateAlgorithmFrames('10, 4, 8, 2', 'bubble-sort').ok, true);
+
+  const ai = runLocalAiCodeAnalysis('async function load() { return await fetch("/x"); }', 'review');
+  assert.equal(ai.ok, true);
 });

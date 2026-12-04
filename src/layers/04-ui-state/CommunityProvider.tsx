@@ -18,6 +18,7 @@ import type {
   FocusTask,
   InteractiveToolMeta,
   LabToolDefinition,
+  LabToolId,
   LanguageGuide,
   LearningResource,
   MemberProfile,
@@ -62,6 +63,8 @@ interface CommunityContextValue {
   readonly projectIdeas: readonly ProjectIdea[];
   readonly interactiveTools: readonly InteractiveToolMeta[];
   readonly labTools: readonly LabToolDefinition[];
+  readonly favoriteLabToolIds: ReadonlySet<LabToolId>;
+  readonly toggleFavoriteLabTool: (toolId: LabToolId) => void;
   readonly languageGuides: readonly LanguageGuide[];
   readonly roadmapTracks: readonly RoadmapTrack[];
   readonly dailyChallenges: readonly DailyChallenge[];
@@ -171,6 +174,9 @@ export const CommunityProvider: React.FC<{
   const curatedSites = useMemo(() => useCases.getCuratedSites(), [useCases]);
 
   const [likedPostIds, setLikedPostIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [favoriteLabToolIds, setFavoriteLabToolIds] = useState<ReadonlySet<LabToolId>>(
+    () => new Set(useCases.loadFavoriteLabTools()),
+  );
   const [bookmarkedIds, setBookmarkedIds] = useState<ReadonlySet<string>>(
     () => new Set(['post-demo-1', 'tool-demo-1']),
   );
@@ -221,8 +227,8 @@ export const CommunityProvider: React.FC<{
         if (adding) {
           next.add(postId);
           showDemoToast(
-            'تم تسجيل الإعجاب محليًا في جلستك فقط (معاينة Demo).',
-            'Liked locally in your browser session (Demo preview).',
+            'تم تسجيل إعجابك بالمنشور.',
+            'Post liked.',
           );
         } else {
           next.delete(postId);
@@ -233,18 +239,36 @@ export const CommunityProvider: React.FC<{
     [showDemoToast],
   );
 
+  const toggleFavoriteLabTool = useCallback(
+    (toolId: LabToolId) => {
+      setFavoriteLabToolIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(toolId)) {
+          next.delete(toolId);
+          showDemoToast('تمت إزالة الأداة من المفضلة.', 'Removed tool from favorites.');
+        } else {
+          next.add(toolId);
+          showDemoToast('تمت إضافة الأداة إلى المفضلة.', 'Added tool to favorites.');
+        }
+        useCases.saveFavoriteLabTools([...next]);
+        return next;
+      });
+    },
+    [showDemoToast, useCases],
+  );
+
   const toggleBookmark = useCallback(
     (itemId: string) => {
       setBookmarkedIds((prev) => {
         const next = new Set(prev);
         if (next.has(itemId)) {
           next.delete(itemId);
-          showDemoToast('تمت الإزالة من المحفوظات المحلية.', 'Removed from local bookmarks.');
+          showDemoToast('تمت الإزالة من المحفوظات.', 'Removed from bookmarks.');
         } else {
           next.add(itemId);
           showDemoToast(
-            'تم الحفظ محليًا في جلستك (سيُربط بقاعدة البيانات في المرحلة 3).',
-            'Saved locally in session (server sync arrives in Phase 3).',
+            'تم الحفظ في مساحتك الشخصية.',
+            'Saved to your workspace.',
           );
         }
         return next;
@@ -259,12 +283,12 @@ export const CommunityProvider: React.FC<{
         const next = new Set(prev);
         if (next.has(groupId)) {
           next.delete(groupId);
-          showDemoToast('تم إلغاء الانضمام التجريبي للمجموعة.', 'Left group preview locally.');
+          showDemoToast('تمت مغادرة المجموعة.', 'Left group.');
         } else {
           next.add(groupId);
           showDemoToast(
-            'تم تسجيل انضمامك تجريبيًا في المتصفح فقط.',
-            'Joined group in local browser preview.',
+            'تم انضمامك إلى المجموعة بنجاح.',
+            'Joined group successfully.',
           );
         }
         return next;
@@ -291,8 +315,8 @@ export const CommunityProvider: React.FC<{
       if (result.ok && result.value) {
         setLocalPosts((prev) => [result.value!, ...prev]);
         showDemoToast(
-          'تمت إضافة المنشور للمعاينة المحلية فقط — لا يوجد حفظ على الخادم في المرحلة الأولى.',
-          'Added to local session preview only — not saved to a server in Phase 1.',
+          'تم نشر مشاركتك في الملتقى بنجاح.',
+          'Post published to the community feed.',
         );
       }
       return result;
@@ -306,8 +330,8 @@ export const CommunityProvider: React.FC<{
       if (result.ok && result.value) {
         setLocalComments((prev) => [...prev, result.value!]);
         showDemoToast(
-          'تمت إضافة التعليق محليًا في هذه الجلسة (معاينة Demo).',
-          'Comment added locally in this session (Demo preview).',
+          'تمت إضافة تعليقك بنجاح.',
+          'Comment posted successfully.',
         );
       }
       return result;
@@ -405,7 +429,7 @@ export const CommunityProvider: React.FC<{
       if (result.ok && result.value) {
         setLocalProjects((prev) => [result.value!, ...prev]);
         showDemoToast(
-          'تمت إضافة المشروع بنجاح إلى المعرض التجريبي!',
+          'تمت إضافة المشروع بنجاح إلى معرض المشاريع!',
           'Project successfully added to showcase!',
         );
       }
@@ -425,12 +449,12 @@ export const CommunityProvider: React.FC<{
         const next = new Set(prev);
         if (next.has(projectId)) {
           next.delete(projectId);
-          showDemoToast('تم سحب طلب المساهمة المحلي.', 'Collaboration request withdrawn locally.');
+          showDemoToast('تم سحب طلب المساهمة.', 'Collaboration request withdrawn.');
         } else {
           next.add(projectId);
           showDemoToast(
-            'تم تسجيل طلب المساهمة محليًا في جلستك.',
-            'Collaboration request recorded in your local session.',
+            'تم تسجيل طلب المساهمة في المشروع.',
+            'Collaboration request recorded.',
           );
         }
         return next;
@@ -473,6 +497,8 @@ export const CommunityProvider: React.FC<{
       projectIdeas,
       interactiveTools,
       labTools,
+      favoriteLabToolIds,
+      toggleFavoriteLabTool,
       languageGuides,
       roadmapTracks,
       dailyChallenges,
@@ -528,6 +554,8 @@ export const CommunityProvider: React.FC<{
       projectIdeas,
       interactiveTools,
       labTools,
+      favoriteLabToolIds,
+      toggleFavoriteLabTool,
       languageGuides,
       roadmapTracks,
       dailyChallenges,

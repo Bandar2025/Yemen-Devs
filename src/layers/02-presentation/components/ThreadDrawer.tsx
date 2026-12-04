@@ -3,7 +3,6 @@ import { CheckCircle2, X } from 'lucide-react';
 import {
   AuthorAvatar,
   Button,
-  DemoNoticeBanner,
   ErrorAlert,
   Textarea,
 } from '../../03-design-system';
@@ -69,7 +68,7 @@ export const ThreadDrawer: React.FC = () => {
         <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-[var(--ydc-border)]">
           <div className="min-w-0 space-y-0.5">
             <p className="text-xs font-medium text-[var(--ydc-accent-text)]">
-              {isRtl ? 'معاينة النقاش المحلي' : 'Local Thread Preview'}
+              {isRtl ? 'سلسلة النقاش والردود' : 'Discussion Thread'}
             </p>
             <h2 className="text-base font-bold text-[var(--ydc-text)] truncate leading-snug">{post.title}</h2>
           </div>
@@ -85,15 +84,6 @@ export const ThreadDrawer: React.FC = () => {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
-          <DemoNoticeBanner
-            title={isRtl ? 'تنبيه المرحلة الأولى' : 'Phase 1 Notice'}
-            message={
-              isRtl
-                ? 'التعليقات المضافة هنا تظهر في جلستك الحالية فقط (Demo) ولا تُرسل إلى خادم.'
-                : 'Comments added here remain in your local browser session (Demo) and are not sent to a server.'
-            }
-          />
-
           <div className="rounded-xl bg-[var(--ydc-bg)] border border-[var(--ydc-border)] p-4">
             <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">{post.body}</p>
           </div>
@@ -161,15 +151,15 @@ export const ThreadDrawer: React.FC = () => {
             }}
             placeholder={
               isRtl
-                ? 'اكتب تعليقًا للمعاينة المحلية في الجلسة...'
-                : 'Write a local session preview comment...'
+                ? 'اكتب ردّك أو مشاركتك في النقاش...'
+                : 'Write your reply to this thread...'
             }
             aria-label={isRtl ? 'نص التعليق' : 'Comment text'}
           />
           <ErrorAlert errors={errors} onDismiss={() => setErrors([])} />
           <div className="flex items-center justify-end">
-            <Button type="submit" variant="primary" size="sm">
-              {isRtl ? 'إضافة تعليق تجريبي (محلي)' : 'Add Local Demo Comment'}
+            <Button type="submit" variant="primary" size="sm" className="ydc-cta-gradient">
+              {isRtl ? 'إضافة تعليق' : 'Post Comment'}
             </Button>
           </div>
         </form>

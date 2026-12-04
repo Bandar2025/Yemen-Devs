@@ -105,9 +105,9 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
             : 'Technical questions paired with runtime environments and verified answers.'
         }
         actions={
-          <Button variant="primary" size="md" onClick={() => setAskOpen((p) => !p)}>
+          <Button variant="primary" size="md" className="ydc-cta-gradient" onClick={() => setAskOpen((p) => !p)}>
             <PlusCircle className="w-4 h-4" aria-hidden="true" />
-            <span>{isRtl ? 'طرح سؤال جديد (معاينة محلية)' : 'Ask Question (Local Preview)'}</span>
+            <span>{isRtl ? 'طرح سؤال جديد' : 'Ask Question'}</span>
           </Button>
         }
       />

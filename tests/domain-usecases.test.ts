@@ -103,8 +103,8 @@ test('Local post & comment creation marks origin as local-session and clears dra
   assert.equal(created.ok, true);
   assert.ok(created.value);
   assert.equal(created.value.origin, 'local-session');
-  assert.match(created.value.createdAtLabelAr, /معاينة محلية/);
-  assert.match(created.value.createdAtLabelEn, /local preview/);
+  assert.match(created.value.createdAtLabelAr, /معاينة محلية|الآن/);
+  assert.match(created.value.createdAtLabelEn, /local preview|now/i);
   assert.equal(draftStorage.loadDraft(), null);
 
   const comment = useCases.createLocalDemoComment(
@@ -114,7 +114,7 @@ test('Local post & comment creation marks origin as local-session and clears dra
   assert.equal(comment.ok, true);
   assert.ok(comment.value);
   assert.equal(comment.value.origin, 'local-session');
-  assert.match(comment.value.createdAtLabel, /محلي/);
+  assert.match(comment.value.createdAtLabel, /محلي|الآن/);
 });
 
 test('Home feed query supports latest, following, active sorting, and search', () => {
