@@ -14,7 +14,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border border-[var(--ydc-accent)]/35 shadow-[var(--ydc-glass-highlight),var(--ydc-card-shadow)] hover:bg-[var(--ydc-primary-hover)] hover:shadow-[var(--ydc-glass-highlight),var(--ydc-glow-accent)]',
   accent:
-    'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border border-white/25 dark:border-indigo-200/35 shadow-[var(--ydc-glass-highlight),var(--ydc-card-shadow)] hover:bg-[var(--ydc-primary-hover)] hover:shadow-[var(--ydc-glass-highlight),var(--ydc-glow-accent)]',
+    'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border border-white/25 dark:border-teal-200/35 shadow-[var(--ydc-glass-highlight),var(--ydc-card-shadow)] hover:bg-[var(--ydc-primary-hover)] hover:shadow-[var(--ydc-glass-highlight),var(--ydc-glow-accent)]',
   secondary:
     'ydc-glass-control text-[var(--ydc-text)] dark:bg-[#1c2136] dark:hover:bg-[#232942] hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-hover)] hover:shadow-[var(--ydc-glass-highlight),var(--ydc-glow-accent)]',
   ghost:

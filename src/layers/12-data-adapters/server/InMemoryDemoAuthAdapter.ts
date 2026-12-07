@@ -403,6 +403,52 @@ export class InMemoryDemoAuthAdapter
     return { verified: true };
   }
 
+  async getGoogleAuthUrl(redirectTo: string): Promise<string> {
+    return `${redirectTo}?code=demo_google_oauth_code`;
+  }
+
+  async getGitHubAuthUrl(redirectTo: string): Promise<string> {
+    return `${redirectTo}?code=demo_github_oauth_code`;
+  }
+
+  async exchangeOAuthCode(code: string): Promise<AuthSessionResult> {
+    const isGithub = code.includes('github');
+    const demoEmail = isGithub ? 'github_dev@yemendevs.org' : 'google_dev@yemendevs.org';
+    const demoUsername = isGithub ? 'github_developer' : 'google_developer';
+    const demoName = isGithub ? 'مطور GitHub يمني' : 'مطور Google يمني';
+
+    let account = this.findAccountByEmail(demoEmail);
+    if (!account) {
+      account = {
+        id: `oauth_${isGithub ? 'gh' : 'goog'}_${Date.now()}`,
+        email: demoEmail,
+        passwordHash: hashPassword('OAuthDemo2026!'),
+        username: demoUsername,
+        displayName: demoName,
+        emailVerified: true,
+        isAdmin: false,
+        isPublic: true,
+        bio: `حساب موثق عبر ${isGithub ? 'GitHub' : 'Google'}`,
+        location: 'اليمن',
+        website: null,
+        githubUrl: isGithub ? 'https://github.com' : null,
+        linkedinUrl: null,
+        avatarUrl: null,
+        deletedAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      this.seedAccount(account);
+    }
+
+    const session = this.createSession(account.id);
+    return {
+      user: this.toUserSession(account),
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+    };
+  }
+
   async changePassword(
     currentPassword: string,
     newPassword: string,

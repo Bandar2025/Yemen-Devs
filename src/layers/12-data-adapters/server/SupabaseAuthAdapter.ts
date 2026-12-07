@@ -262,11 +262,23 @@ export class SupabaseAuthAdapter implements IAuthContract {
     return data.url;
   }
 
+  async getGitHubAuthUrl(redirectTo: string): Promise<string> {
+    const client = this.createAnonClient();
+    const { data, error } = await client.auth.signInWithOAuth({
+      provider: 'github',
+      options: { redirectTo },
+    });
+    if (error || !data.url) {
+      throw new Error('تعذر بدء تسجيل الدخول عبر GitHub');
+    }
+    return data.url;
+  }
+
   async exchangeOAuthCode(code: string): Promise<AuthSessionResult> {
     const client = this.createAnonClient();
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error || !data.session || !data.user) {
-      throw new Error('فشل التحقق من جلسة Google OAuth');
+      throw new Error('فشل التحقق من جلسة OAuth');
     }
 
     const email = data.user.email ?? '';

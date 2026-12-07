@@ -2,6 +2,8 @@
 // Yemen Developers Community — Domain Types & Pure Helpers: User, Profile, Session
 // ==============================================================================
 
+import type { UserRole } from './admin';
+
 export interface UserSession {
   readonly id: string;
   readonly email: string;
@@ -9,6 +11,7 @@ export interface UserSession {
   readonly displayName: string;
   readonly avatarUrl?: string | null;
   readonly isAdmin: boolean;
+  readonly role?: UserRole;
   readonly emailVerified?: boolean;
 }
 
@@ -25,6 +28,8 @@ export interface UserProfile {
   readonly linkedinUrl?: string | null;
   readonly isPublic: boolean;
   readonly isAdmin: boolean;
+  readonly role?: UserRole;
+  readonly suspendedUntil?: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

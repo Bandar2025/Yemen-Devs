@@ -9,6 +9,7 @@ import {
   Sun,
   UserPlus,
 } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { BrandLockup, BrandMark } from '../../03-design-system';
 import { useAuth, useCommunityState } from '../../04-ui-state';
 import { APP_ROUTES } from '../../05-routing';
@@ -41,7 +42,7 @@ const SECTION_GROUPS: readonly {
     id: 'learn-tools',
     titleAr: 'التعلم والأدوات',
     titleEn: 'Learning & Tools',
-    ids: ['learning', 'lab', 'tools', 'ai-updates', 'members'],
+    ids: ['learning', 'stacks', 'lab', 'tools', 'ai-mentor', 'ai-updates', 'members'],
   },
   {
     id: 'my-account',
@@ -62,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { isRtl, theme, toggleTheme, labTools } = useCommunityState();
   const { session } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const routesById = new Map<RouteId, RouteMeta>(APP_ROUTES.map((r) => [r.id, r]));
 
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
@@ -90,6 +92,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     standalonePath?.startsWith('/settings') || standalonePath === '/login',
   );
 
+  const activeItemClasses =
+    'bg-gradient-to-l from-teal-500/14 via-teal-400/8 to-amber-500/8 dark:from-[#14b8a6]/22 dark:via-[#0d9488]/14 dark:to-[#d97706]/10 text-[#0f766e] dark:text-white border border-teal-500/40 dark:border-[#14b8a6]/45 shadow-[0_6px_18px_-8px_rgba(20,184,166,0.28)] dark:shadow-[0_0_22px_-6px_rgba(20,184,166,0.38)] font-semibold';
+
+  const inactiveItemClasses =
+    'text-[var(--ydc-text-secondary)] border border-transparent hover:bg-white/60 dark:hover:bg-white/[0.05] hover:border-[var(--ydc-border)] hover:text-[var(--ydc-text)] font-medium';
+
   return (
     <aside
       aria-label={isRtl ? 'القائمة الرئيسية' : 'Main Navigation'}
@@ -116,6 +124,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={() => onNavigate('home')}
             aria-label="Yemen Devs"
+            title="Yemen Devs"
             className="flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)] rounded-xl"
           >
             <BrandMark size="sm" />
@@ -160,7 +169,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={() => toggleGroup(group.id)}
                   aria-expanded={isGroupOpen}
-                  className="w-full px-2.5 py-1 flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 rounded-lg cursor-pointer transition-colors"
+                  className="w-full px-2.5 py-1 flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wide text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)] rounded-lg cursor-pointer transition-colors"
                 >
                   <span className="truncate">{isRtl ? group.titleAr : group.titleEn}</span>
                   <ChevronDown
@@ -187,17 +196,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onClick={() => onNavigate(route.id)}
                         aria-current={isActive ? 'page' : undefined}
                         title={collapsed ? label : undefined}
-                        className={`group w-full min-h-[44px] flex items-center gap-3 px-2.5 py-1.5 rounded-xl text-[13.5px] transition-[background-color,border-color,color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
-                          isActive
-                            ? 'bg-gradient-to-l from-indigo-500/14 via-indigo-400/8 to-cyan-400/8 dark:from-[#8c94ff]/22 dark:via-[#6d74f7]/14 dark:to-cyan-500/10 text-[#3730a3] dark:text-white border border-indigo-400/50 dark:border-[#8c94ff]/40 shadow-[0_6px_18px_-8px_rgba(99,102,241,0.28)] dark:shadow-[0_0_22px_-6px_rgba(140,148,255,0.42)] font-semibold'
-                            : 'text-[var(--ydc-text-secondary)] border border-transparent hover:bg-white/60 dark:hover:bg-white/[0.05] hover:border-[var(--ydc-border)] hover:text-[var(--ydc-text)] font-medium'
+                        className={`relative group w-full min-h-[44px] flex items-center gap-3 px-2.5 py-1.5 rounded-xl text-[13.5px] transition-[background-color,border-color,color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
+                          isActive ? activeItemClasses : inactiveItemClasses
                         } ${collapsed ? 'justify-center px-0' : 'justify-start'}`}
                       >
+                        {isActive ? (
+                          <motion.span
+                            layoutId={shouldReduceMotion ? undefined : 'ydc-sidebar-active-bar'}
+                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            className="absolute start-0 top-2.5 bottom-2.5 w-1 rounded-full bg-gradient-to-b from-[#2dd4bf] to-[#d97706]"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+
                         <span
-                          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-[background-color,border-color,color,box-shadow] duration-150 ${
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-[background-color,border-color,color,box-shadow] duration-150 ${
                             isActive
-                              ? 'bg-indigo-500/15 dark:bg-[#8c94ff]/20 text-[#555ee3] dark:text-[#a5adff] border border-indigo-400/40 dark:border-[#8c94ff]/45'
-                              : 'bg-[var(--ydc-surface-muted)]/80 text-[var(--ydc-text-secondary)] border border-[var(--ydc-border)] group-hover:border-indigo-400/40 dark:group-hover:border-[#8c94ff]/35 group-hover:text-[var(--ydc-accent-text)]'
+                              ? 'bg-teal-500/15 dark:bg-[#14b8a6]/22 text-[#0f766e] dark:text-[#5eead4] border border-teal-500/40 dark:border-[#14b8a6]/45'
+                              : 'bg-[var(--ydc-surface-muted)]/80 text-[var(--ydc-text-secondary)] border border-[var(--ydc-border)] group-hover:border-teal-500/40 dark:group-hover:border-[#14b8a6]/40 group-hover:text-[var(--ydc-accent-text)]'
                           }`}
                         >
                           {renderRouteIcon(route.id, 'w-4 h-4 shrink-0')}
@@ -224,17 +240,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }
                       aria-current={isSettingsActive ? 'page' : undefined}
                       title={collapsed ? (isRtl ? 'الإعدادات' : 'Settings') : undefined}
-                      className={`group w-full min-h-[44px] flex items-center gap-3 px-2.5 py-1.5 rounded-xl text-[13.5px] transition-[background-color,border-color,color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
-                        isSettingsActive
-                          ? 'bg-gradient-to-l from-indigo-500/14 via-indigo-400/8 to-cyan-400/8 dark:from-[#8c94ff]/22 dark:via-[#6d74f7]/14 dark:to-cyan-500/10 text-[#3730a3] dark:text-white border border-indigo-400/50 dark:border-[#8c94ff]/40 shadow-[0_6px_18px_-8px_rgba(99,102,241,0.28)] dark:shadow-[0_0_22px_-6px_rgba(140,148,255,0.42)] font-semibold'
-                          : 'text-[var(--ydc-text-secondary)] border border-transparent hover:bg-white/60 dark:hover:bg-white/[0.05] hover:border-[var(--ydc-border)] hover:text-[var(--ydc-text)] font-medium'
+                      className={`relative group w-full min-h-[44px] flex items-center gap-3 px-2.5 py-1.5 rounded-xl text-[13.5px] transition-[background-color,border-color,color,box-shadow] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
+                        isSettingsActive ? activeItemClasses : inactiveItemClasses
                       } ${collapsed ? 'justify-center px-0' : 'justify-start'}`}
                     >
+                      {isSettingsActive ? (
+                        <motion.span
+                          layoutId={shouldReduceMotion ? undefined : 'ydc-sidebar-active-bar'}
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute start-0 top-2.5 bottom-2.5 w-1 rounded-full bg-gradient-to-b from-[#2dd4bf] to-[#d97706]"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+
                       <span
-                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-[background-color,border-color,color,box-shadow] duration-150 ${
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-[background-color,border-color,color,box-shadow] duration-150 ${
                           isSettingsActive
-                            ? 'bg-indigo-500/15 dark:bg-[#8c94ff]/20 text-[#555ee3] dark:text-[#a5adff] border border-indigo-400/40 dark:border-[#8c94ff]/45'
-                            : 'bg-[var(--ydc-surface-muted)]/80 text-[var(--ydc-text-secondary)] border border-[var(--ydc-border)] group-hover:border-indigo-400/40 dark:group-hover:border-[#8c94ff]/35 group-hover:text-[var(--ydc-accent-text)]'
+                            ? 'bg-teal-500/15 dark:bg-[#14b8a6]/22 text-[#0f766e] dark:text-[#5eead4] border border-teal-500/40 dark:border-[#14b8a6]/45'
+                            : 'bg-[var(--ydc-surface-muted)]/80 text-[var(--ydc-text-secondary)] border border-[var(--ydc-border)] group-hover:border-teal-500/40 dark:group-hover:border-[#14b8a6]/40 group-hover:text-[var(--ydc-accent-text)]'
                         }`}
                       >
                         <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -258,16 +281,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={toggleTheme}
-            className="w-full min-h-[38px] flex items-center justify-center gap-2 rounded-xl ydc-glass-control dark:bg-[#1c2136]/90 hover:border-[var(--ydc-border-strong)] px-3 py-2 text-xs font-semibold text-[var(--ydc-text-secondary)] hover:text-[var(--ydc-text)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
+            className="w-full min-h-[38px] flex items-center justify-center gap-2 rounded-xl ydc-glass-control dark:bg-[#141b2d]/90 hover:border-[var(--ydc-border-strong)] px-3 py-2 text-xs font-semibold text-[var(--ydc-text-secondary)] hover:text-[var(--ydc-text)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
           >
             {theme === 'light' ? (
               <>
-                <Moon className="w-3.5 h-3.5 text-[#555ee3] shrink-0" aria-hidden="true" />
+                <Moon className="w-3.5 h-3.5 text-[#0f766e] shrink-0" aria-hidden="true" />
                 <span>{isRtl ? 'الوضع الداكن' : 'Dark Mode'}</span>
               </>
             ) : (
               <>
-                <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
                 <span>{isRtl ? 'الوضع الفاتح' : 'Light Mode'}</span>
               </>
             )}
@@ -278,7 +301,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigatePath('/settings/profile')}
-                className="w-full flex items-center justify-between gap-2 rounded-xl ydc-glass-control dark:bg-[#1c2136]/90 hover:border-[var(--ydc-border-strong)] px-3 py-2.5 text-start transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
+                className="w-full flex items-center justify-between gap-2 rounded-xl ydc-glass-control dark:bg-[#141b2d]/90 hover:border-[var(--ydc-border-strong)] px-3 py-2.5 text-start transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[var(--ydc-text)] truncate">
@@ -303,7 +326,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigatePath('/login')}
-                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl ydc-glass-control dark:bg-[#1c2136] dark:hover:bg-[#232942] hover:border-[var(--ydc-border-strong)] px-2.5 py-2 text-xs font-semibold text-[var(--ydc-text)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl ydc-glass-control dark:bg-[#141b2d] dark:hover:bg-[#19233e] hover:border-[var(--ydc-border-strong)] px-2.5 py-2 text-xs font-semibold text-[var(--ydc-text)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
                 >
                   <LogIn className="w-3.5 h-3.5 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
                   <span>{isRtl ? 'دخول' : 'Sign In'}</span>

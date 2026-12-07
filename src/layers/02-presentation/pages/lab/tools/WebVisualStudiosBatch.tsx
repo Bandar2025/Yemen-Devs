@@ -41,8 +41,8 @@ export const CssGradientTool: React.FC<LabToolProps> = ({ tool, icon, onBack }) 
       onLoadSample={() => {
         setType('linear');
         setAngle(135);
-        setColorA('#8c94ff');
-        setColorB('#38bdf8');
+        setColorA('#14b8a6');
+        setColorB('#d97706');
       }}
     >
       <div className="space-y-4">
@@ -115,7 +115,7 @@ export const CssShadowTool: React.FC<LabToolProps> = ({ tool, icon, onBack }) =>
         setOffsetY(16);
         setBlur(36);
         setSpread(-10);
-        setColor('#8c94ff');
+        setColor('#14b8a6');
         setOpacity(0.36);
         setInset(false);
       }}

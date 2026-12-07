@@ -107,9 +107,9 @@ function drawSampleGradientCanvas(): { dataUrl: string; size: number } {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, 640, 360);
-    grad.addColorStop(0, '#12141e');
-    grad.addColorStop(0.55, '#6d74f7');
-    grad.addColorStop(1, '#38bdf8');
+    grad.addColorStop(0, '#0b1020');
+    grad.addColorStop(0.55, '#14b8a6');
+    grad.addColorStop(1, '#d97706');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 640, 360);
     ctx.fillStyle = '#ffffff';
@@ -458,7 +458,7 @@ export const SeoMetaStudioTool: React.FC<LabToolProps> = ({ tool, icon, onBack }
 export const PixelArtStudioTool: React.FC<LabToolProps> = ({ tool, icon, onBack }) => {
   const { isRtl } = useCommunityState();
   const [grid, setGrid] = useState<string[][]>(() => buildSamplePixelGrid(8));
-  const [activeColor, setActiveColor] = useState('#8c94ff');
+  const [activeColor, setActiveColor] = useState('#14b8a6');
   const [erasing, setErasing] = useState(false);
 
   const svgOutput = useMemo(() => pixelGridToSvg(grid, 24), [grid]);

@@ -193,7 +193,7 @@ export function formatJsCode(
 
 export const SAMPLE_WEB_SANDBOX = {
   html: `<div class="badge-card">\n  <h2>Yemen Devs Live Studio</h2>\n  <p>تعديل حي لصفحات الويب مباشرة داخل المتصفح</p>\n  <button id="ping-btn">اختبر التفاعل</button>\n</div>`,
-  css: `body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#12141e;color:#f8fafc;display:grid;place-items:center;min-height:80vh;}\n.badge-card{padding:24px;border-radius:16px;background:rgba(140,148,255,0.12);border:1px solid rgba(140,148,255,0.35);text-align:center;max-width:340px;}\nbutton{margin-top:12px;padding:10px 18px;border:0;border-radius:10px;background:#8c94ff;color:#111322;font-weight:700;cursor:pointer;}`,
+  css: `body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#0b1020;color:#f8fafc;display:grid;place-items:center;min-height:80vh;}\n.badge-card{padding:24px;border-radius:16px;background:rgba(20,184,166,0.12);border:1px solid rgba(20,184,166,0.38);text-align:center;max-width:340px;}\nbutton{margin-top:12px;padding:10px 18px;border:0;border-radius:10px;background:#14b8a6;color:#061216;font-weight:700;cursor:pointer;}`,
   js: `document.getElementById('ping-btn')?.addEventListener('click', (e) => {\n  e.target.textContent = 'تم التفاعل بنجاح!';\n});`,
 } as const;
 
@@ -212,9 +212,9 @@ export function buildWebSandboxDocument(html: string, css: string, js: string): 
 export const SAMPLE_GRADIENT = {
   type: 'linear' as const,
   angle: 135,
-  colorA: '#8c94ff',
-  colorB: '#38bdf8',
-  colorC: '#12141e',
+  colorA: '#14b8a6',
+  colorB: '#d97706',
+  colorC: '#0b1020',
   useThreeStops: false,
 };
 
@@ -243,7 +243,7 @@ export const SAMPLE_SHADOW = {
   offsetY: 16,
   blur: 36,
   spread: -10,
-  color: '#8c94ff',
+  color: '#14b8a6',
   opacity: 0.36,
   inset: false,
 };
@@ -345,9 +345,9 @@ export function buildLayoutCss(opts: {
 
 export const SAMPLE_SVG_CODE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
   <!-- Yemen Devs emblem -->
-  <rect x="8" y="8" width="104" height="104" rx="24" fill="#12141e" stroke="#8c94ff" stroke-width="3" />
-  <circle cx="60" cy="60" r="28" fill="none" stroke="#38bdf8" stroke-width="4" />
-  <circle cx="60" cy="60" r="10" fill="#8c94ff" />
+  <rect x="8" y="8" width="104" height="104" rx="24" fill="#0b1020" stroke="#14b8a6" stroke-width="3" />
+  <circle cx="60" cy="60" r="28" fill="none" stroke="#d97706" stroke-width="4" />
+  <circle cx="60" cy="60" r="10" fill="#14b8a6" />
 </svg>`;
 
 export function optimizeSvgMarkup(svg: string): ToolExecutionResult<{
@@ -500,7 +500,7 @@ export function buildSamplePixelGrid(size = 8): string[][] {
   for (let r = 0; r < size; r += 1) {
     for (let c = 0; c < size; c += 1) {
       if (pattern[r]?.[c] === 'X') {
-        grid[r][c] = r < 4 ? '#8c94ff' : '#38bdf8';
+        grid[r][c] = r < 4 ? '#14b8a6' : '#d97706';
       }
     }
   }

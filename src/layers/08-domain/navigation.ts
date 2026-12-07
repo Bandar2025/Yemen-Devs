@@ -10,8 +10,10 @@ export type RouteId =
   | 'tools'
   | 'lab'
   | 'ai-updates'
+  | 'ai-mentor'
   | 'groups'
   | 'learning'
+  | 'stacks'
   | 'members'
   | 'profile';
 

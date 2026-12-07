@@ -5,10 +5,12 @@ import {
   getInitialTheme,
   safeStorage,
 } from '../01-device-platform';
-import { CommunityUseCases } from '../07-application';
+import { CommunityUseCases, StacksUseCases } from '../07-application';
 import type {
   AccessBoundaryState,
   AiUpdate,
+  ChallengeProgressPayload,
+  ChallengeProgressRecord,
   CommentItem,
   CommunityPost,
   CuratedSite,
@@ -22,10 +24,13 @@ import type {
   LanguageGuide,
   LearningResource,
   MemberProfile,
+  PersistenceSource,
   ProjectIdea,
   RoadmapTrack,
   RouteId,
+  StackCreatePayload,
   TechGroup,
+  TechStackItem,
   TechTool,
   TextDirection,
   ThemeMode,
@@ -91,6 +96,21 @@ interface CommunityContextValue {
   readonly setInspectedMemberId: (memberId: string) => void;
   readonly sessionToast: string | null;
   readonly dismissToast: () => void;
+  readonly notifyToast: (ar: string, en: string) => void;
+  readonly workspaceStacks: readonly TechStackItem[];
+  readonly workspaceStacksLoading: boolean;
+  readonly workspaceStacksSource: PersistenceSource;
+  readonly createWorkspaceStack: (
+    payload: StackCreatePayload,
+    authenticated: boolean,
+  ) => Promise<void>;
+  readonly deleteWorkspaceStack: (id: string, authenticated: boolean) => Promise<void>;
+  readonly challengeProgress: readonly ChallengeProgressRecord[];
+  readonly challengeProgressSource: PersistenceSource;
+  readonly saveChallengeProgress: (
+    payload: ChallengeProgressPayload,
+    authenticated: boolean,
+  ) => Promise<void>;
   readonly toggleLikePost: (postId: string) => void;
   readonly toggleBookmark: (itemId: string, label?: string) => void;
   readonly toggleJoinGroup: (groupId: string) => void;
@@ -106,8 +126,10 @@ const CommunityContext = createContext<CommunityContextValue | null>(null);
 
 export const CommunityProvider: React.FC<{
   readonly useCases: CommunityUseCases;
+  readonly stacksUseCases?: StacksUseCases;
+  readonly isAuthenticated?: boolean;
   readonly children: React.ReactNode;
-}> = ({ useCases, children }) => {
+}> = ({ useCases, stacksUseCases, isAuthenticated = false, children }) => {
   const initialSnapshot = useMemo(() => useCases.getInitialSnapshot(), [useCases]);
   const accessBoundary = useMemo(() => useCases.getAccessBoundary(), [useCases]);
 
@@ -471,6 +493,81 @@ export const CommunityProvider: React.FC<{
     [],
   );
 
+  const [workspaceStacks, setWorkspaceStacks] = useState<readonly TechStackItem[]>([]);
+  const [workspaceStacksLoading, setWorkspaceStacksLoading] = useState<boolean>(Boolean(stacksUseCases));
+  const [workspaceStacksSource, setWorkspaceStacksSource] = useState<PersistenceSource>('local');
+  const [challengeProgress, setChallengeProgress] = useState<readonly ChallengeProgressRecord[]>([]);
+  const [challengeProgressSource, setChallengeProgressSource] = useState<PersistenceSource>('local');
+
+  useEffect(() => {
+    if (!stacksUseCases) {
+      setWorkspaceStacksLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setWorkspaceStacksLoading(true);
+
+    Promise.all([
+      stacksUseCases.listStacks(),
+      stacksUseCases.listChallengeProgress(),
+    ])
+      .then(([stacksRes, progressRes]) => {
+        if (cancelled) return;
+        setWorkspaceStacks(stacksRes.items);
+        setWorkspaceStacksSource(stacksRes.source);
+        setChallengeProgress(progressRes.items);
+        setChallengeProgressSource(progressRes.source);
+      })
+      .finally(() => {
+        if (!cancelled) setWorkspaceStacksLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [stacksUseCases, isAuthenticated]);
+
+  const createWorkspaceStack = useCallback(
+    async (payload: StackCreatePayload, authenticated: boolean) => {
+      if (!stacksUseCases) return;
+      const res = await stacksUseCases.createStack(payload, { authenticated });
+      setWorkspaceStacks((prev) => [res.item, ...prev.filter((s) => s.id !== res.item.id)]);
+      setWorkspaceStacksSource(res.source);
+      showDemoToast(
+        res.source === 'supabase'
+          ? 'تم حفظ بيئة العمل ومزامنتها سحابيًا (RLS).'
+          : 'تم حفظ بيئة العمل محليًا كضيف.',
+        res.source === 'supabase'
+          ? 'Workspace stack synced to Supabase (RLS).'
+          : 'Workspace stack saved locally for guest session.',
+      );
+    },
+    [stacksUseCases, showDemoToast],
+  );
+
+  const deleteWorkspaceStack = useCallback(
+    async (id: string, authenticated: boolean) => {
+      if (!stacksUseCases) return;
+      await stacksUseCases.deleteStack(id, { authenticated });
+      setWorkspaceStacks((prev) => prev.filter((s) => s.id !== id));
+      showDemoToast('تم حذف بيئة العمل.', 'Workspace stack deleted.');
+    },
+    [stacksUseCases, showDemoToast],
+  );
+
+  const saveChallengeProgress = useCallback(
+    async (payload: ChallengeProgressPayload, authenticated: boolean) => {
+      if (!stacksUseCases) return;
+      const res = await stacksUseCases.saveChallengeProgress(payload, { authenticated });
+      setChallengeProgress((prev) => [
+        res.record,
+        ...prev.filter((p) => p.challengeId !== res.record.challengeId),
+      ]);
+      setChallengeProgressSource(res.source);
+    },
+    [stacksUseCases],
+  );
+
   const dismissToast = useCallback(() => {
     setSessionToast(null);
   }, []);
@@ -525,6 +622,15 @@ export const CommunityProvider: React.FC<{
       setInspectedMemberId,
       sessionToast,
       dismissToast,
+      notifyToast: showDemoToast,
+      workspaceStacks,
+      workspaceStacksLoading,
+      workspaceStacksSource,
+      createWorkspaceStack,
+      deleteWorkspaceStack,
+      challengeProgress,
+      challengeProgressSource,
+      saveChallengeProgress,
       toggleLikePost,
       toggleBookmark,
       toggleJoinGroup,
@@ -579,6 +685,15 @@ export const CommunityProvider: React.FC<{
       inspectedMemberId,
       sessionToast,
       dismissToast,
+      showDemoToast,
+      workspaceStacks,
+      workspaceStacksLoading,
+      workspaceStacksSource,
+      createWorkspaceStack,
+      deleteWorkspaceStack,
+      challengeProgress,
+      challengeProgressSource,
+      saveChallengeProgress,
       toggleLikePost,
       toggleBookmark,
       toggleJoinGroup,

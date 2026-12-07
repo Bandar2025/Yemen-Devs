@@ -2,4 +2,8 @@ export * from './SupabaseAuthAdapter';
 export * from './SupabaseProfileRepository';
 export * from './SupabaseAuditLogger';
 export * from './SupabaseNotificationRepository';
+export * from './SupabaseStacksRepository';
 export * from './InMemoryDemoAuthAdapter';
+export * from './InMemoryDemoStacksRepository';
+export * from './SupabaseAdminRepository';
+export * from './InMemoryDemoAdminRepository';

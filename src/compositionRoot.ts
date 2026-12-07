@@ -3,24 +3,30 @@ import {
   SupabaseAccessBoundaryAdapter,
 } from './layers/06-auth-boundary';
 import {
+  AdminUseCases,
   AuthUseCases,
   CommunityUseCases,
   NotificationUseCases,
   ProfileUseCases,
+  StacksUseCases,
 } from './layers/07-application';
 import {
+  ClientAdminAdapter,
   ClientAuthAdapter,
   ClientNotificationAdapter,
   ClientProfileRepository,
+  ClientStacksAdapter,
   DemoAuthAdapter,
   DemoCommunityAdapter,
   DemoNotificationAdapter,
   DemoProfileRepository,
+  DemoStacksAdapter,
 } from './layers/12-data-adapters';
 import {
   LocalStorageBioDraftAdapter,
   LocalStorageDraftAdapter,
   LocalStorageLabFavoritesAdapter,
+  LocalStorageWorkspacePersistence,
 } from './layers/13-persistence';
 
 function getRuntimeEnv(): Record<string, string | undefined> {
@@ -90,5 +96,21 @@ export function createNotificationUseCases(): NotificationUseCases {
     repository: useHttpClient
       ? new ClientNotificationAdapter()
       : new DemoNotificationAdapter(),
+  });
+}
+
+export function createStacksUseCases(): StacksUseCases {
+  const useHttpClient = typeof window !== 'undefined';
+  const adapter = useHttpClient ? new ClientStacksAdapter() : new DemoStacksAdapter();
+  return new StacksUseCases({
+    stacksRepository: adapter,
+    challengeRepository: adapter,
+    guestCache: new LocalStorageWorkspacePersistence(),
+  });
+}
+
+export function createAdminUseCases(): AdminUseCases {
+  return new AdminUseCases({
+    repository: new ClientAdminAdapter(),
   });
 }

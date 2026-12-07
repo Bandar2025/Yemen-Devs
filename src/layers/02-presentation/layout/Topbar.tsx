@@ -78,9 +78,6 @@ export const Topbar: React.FC<TopbarProps> = ({
             <h1 className="text-sm sm:text-base font-bold text-[var(--ydc-text)] truncate whitespace-nowrap leading-snug">
               {isRtl ? headerMeta.labelAr : headerMeta.labelEn}
             </h1>
-            <p className="hidden lg:block text-xs text-[var(--ydc-text-muted)] truncate">
-              {isRtl ? headerMeta.descriptionAr : headerMeta.descriptionEn}
-            </p>
           </div>
         </div>
 

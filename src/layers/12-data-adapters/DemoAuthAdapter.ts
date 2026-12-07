@@ -117,6 +117,14 @@ export class DemoAuthAdapter implements IAuthContract {
     return { verified: true };
   }
 
+  async getGoogleAuthUrl(redirectTo: string): Promise<string> {
+    return `${redirectTo}?code=demo_google_oauth_code`;
+  }
+
+  async getGitHubAuthUrl(redirectTo: string): Promise<string> {
+    return `${redirectTo}?code=demo_github_oauth_code`;
+  }
+
   async changePassword(): Promise<void> {
     // no-op in demo
   }

@@ -53,3 +53,38 @@ export const aiMentorQuerySchema = z.object({
     .max(2000, { message: 'السؤال يجب ألا يتجاوز 2000 حرف' }),
   topic: z.string().optional().default('architecture'),
 });
+
+export const stackCreateSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(2, { message: 'اسم بيئة العمل يجب ألا يقل عن حرفين' })
+    .max(120, { message: 'اسم بيئة العمل يجب ألا يتجاوز 120 حرفًا' }),
+  category: z
+    .string()
+    .trim()
+    .min(2, { message: 'الفئة التقنية مطلوبة' })
+    .max(80, { message: 'الفئة التقنية طويلة جدًا' }),
+  description: z
+    .string()
+    .trim()
+    .max(1000, { message: 'الوصف يجب ألا يتجاوز 1000 حرف' })
+    .optional()
+    .default(''),
+  tools: z
+    .array(z.string().trim().min(1).max(60))
+    .min(1, { message: 'اختر أداة أو تقنية واحدة على الأقل' })
+    .max(20, { message: 'الحد الأقصى 20 أداة في البيئة الواحدة' }),
+  config: z.record(z.string(), z.unknown()).optional().default({}),
+});
+
+export const challengeProgressSchema = z.object({
+  challengeId: z.string().trim().min(1).max(120),
+  selectedIndex: z.number().int().min(0).max(20),
+  isCorrect: z.boolean(),
+  completedDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'تنسيق التاريخ غير صالح' }),
+});
+

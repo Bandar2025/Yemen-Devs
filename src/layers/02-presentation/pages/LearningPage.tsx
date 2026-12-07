@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -16,8 +17,8 @@ import {
   Trophy,
 } from 'lucide-react';
 import { Button, Card, EmptyState, PageHeader, SegmentedTabs } from '../../03-design-system';
-import { useCommunityState } from '../../04-ui-state';
-import type { LearningLevel } from '../../08-domain';
+import { useAuth, useCommunityState } from '../../04-ui-state';
+import { getLocalDateKey, pickDailyChallengeIndex, type LearningLevel } from '../../08-domain';
 
 type LearningHubTab = 'tracks' | 'languages' | 'sites' | 'challenges';
 
@@ -35,7 +36,12 @@ export const LearningPage: React.FC = () => {
     toggleLearningCompleted,
     bookmarkedIds,
     toggleBookmark,
+    challengeProgress,
+    challengeProgressSource,
+    saveChallengeProgress,
+    notifyToast,
   } = useCommunityState();
+  const { session } = useAuth();
 
   const [hubTab, setHubTab] = useState<LearningHubTab>('tracks');
 
@@ -50,9 +56,72 @@ export const LearningPage: React.FC = () => {
   const [selectedLangId, setSelectedLangId] = useState<string>(languageGuides[0]?.id ?? 'lang-ts');
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
-  // Challenges interactive quiz state
+  // Challenges interactive quiz state hydrated from persisted progress
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [revealedChallenges, setRevealedChallenges] = useState<Record<string, boolean>>({});
+  const todayDateKey = useMemo(() => getLocalDateKey(), []);
+  const featuredChallengeIndex = useMemo(
+    () => pickDailyChallengeIndex(dailyChallenges.length, todayDateKey),
+    [dailyChallenges.length, todayDateKey],
+  );
+  const featuredChallengeId = dailyChallenges[featuredChallengeIndex]?.id;
+
+  useEffect(() => {
+    if (challengeProgress.length === 0) return;
+    setSelectedAnswers((prev) => {
+      const next = { ...prev };
+      for (const rec of challengeProgress) {
+        if (next[rec.challengeId] === undefined) {
+          next[rec.challengeId] = rec.selectedIndex;
+        }
+      }
+      return next;
+    });
+    setRevealedChallenges((prev) => {
+      const next = { ...prev };
+      for (const rec of challengeProgress) {
+        next[rec.challengeId] = true;
+      }
+      return next;
+    });
+  }, [challengeProgress]);
+
+  const orderedChallenges = useMemo(() => {
+    if (!featuredChallengeId) return dailyChallenges;
+    const featured = dailyChallenges.filter((c) => c.id === featuredChallengeId);
+    const rest = dailyChallenges.filter((c) => c.id !== featuredChallengeId);
+    return [...featured, ...rest];
+  }, [dailyChallenges, featuredChallengeId]);
+
+  const handleCheckChallenge = async (challengeId: string, correctIndex: number) => {
+    const picked = selectedAnswers[challengeId];
+    if (picked === undefined) return;
+    setRevealedChallenges((prev) => ({ ...prev, [challengeId]: true }));
+    const isCorrect = picked === correctIndex;
+    try {
+      await saveChallengeProgress(
+        {
+          challengeId,
+          selectedIndex: picked,
+          isCorrect,
+          completedDate: todayDateKey,
+        },
+        session.isAuthenticated,
+      );
+      if (isCorrect) {
+        notifyToast(
+          session.isAuthenticated
+            ? 'أحسنت! تم تسجيل إجابتك ومزامنتها سحابيًا.'
+            : 'أحسنت! تم حفظ تقدمك في التحدي اليومي.',
+          session.isAuthenticated
+            ? 'Great job! Challenge answer synced to Supabase.'
+            : 'Great job! Challenge progress saved locally.',
+        );
+      }
+    } catch {
+      // Keep local state revealed even if remote sync fails
+    }
+  };
 
   const filteredResources = useMemo(
     () => useCases.filterLearningResources(learningResources, level, lang, globalSearch),
@@ -517,32 +586,57 @@ export const LearningPage: React.FC = () => {
                 </h3>
                 <p className="text-xs text-[var(--ydc-text-secondary)]">
                   {isRtl
-                    ? 'اختبر فهمك في قواعد البيانات وهندسة البرمجيات مع شرح معماري فوري.'
-                    : 'Test your architectural and debugging instincts with instant explanations.'}
+                    ? 'اختبر فهمك في قواعد البيانات وهندسة البرمجيات مع شرح معماري فوري ومزامنة للتقدم.'
+                    : 'Test architectural & debugging skills by local date with persistent progress sync.'}
                 </p>
               </div>
             </div>
 
-            <div className="text-sm font-bold text-[var(--ydc-accent-text)] tabular-nums-data">
-              {isRtl
-                ? `النتيجة: ${correctChallengesCount} / ${dailyChallenges.length}`
-                : `Score: ${correctChallengesCount} / ${dailyChallenges.length}`}
+            <div className="flex flex-col sm:items-end gap-1">
+              <div className="text-sm font-bold text-[var(--ydc-accent-text)] tabular-nums-data">
+                {isRtl
+                  ? `النتيجة: ${correctChallengesCount} / ${dailyChallenges.length}`
+                  : `Score: ${correctChallengesCount} / ${dailyChallenges.length}`}
+              </div>
+              <div className="text-[11px] font-mono-tabular text-[var(--ydc-text-muted)] inline-flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
+                <span>{todayDateKey}</span>
+                <span>·</span>
+                <span>
+                  {challengeProgressSource === 'supabase'
+                    ? 'Supabase RLS'
+                    : isRtl
+                      ? 'حفظ محلي'
+                      : 'Local'}
+                </span>
+              </div>
             </div>
           </Card>
 
           <div className="space-y-4">
-            {dailyChallenges.map((ch) => {
+            {orderedChallenges.map((ch) => {
               const picked = selectedAnswers[ch.id];
               const isRevealed = Boolean(revealedChallenges[ch.id]);
               const isCorrect = picked === ch.correctIndex;
+              const isTodayFeatured = ch.id === featuredChallengeId;
               const options = isRtl ? ch.optionsAr : ch.optionsEn;
 
               return (
-                <Card key={ch.id} className="space-y-4">
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                <Card
+                  key={ch.id}
+                  className={`space-y-4 ${
+                    isTodayFeatured ? 'border-[var(--ydc-border-strong)]' : ''
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-[var(--ydc-accent-text)] inline-flex items-center gap-1.5">
                       <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{isRtl ? ch.categoryAr : ch.categoryEn}</span>
+                      {isTodayFeatured ? (
+                        <span className="text-amber-600 dark:text-amber-400 font-bold">
+                          · {isRtl ? 'تحدي اليوم' : "Today's Pick"}
+                        </span>
+                      ) : null}
                     </span>
                     <span className="text-[var(--ydc-text-muted)] uppercase font-mono">
                       {ch.difficulty}
@@ -601,9 +695,7 @@ export const LearningPage: React.FC = () => {
                       variant="primary"
                       size="sm"
                       disabled={picked === undefined || isRevealed}
-                      onClick={() =>
-                        setRevealedChallenges((prev) => ({ ...prev, [ch.id]: true }))
-                      }
+                      onClick={() => handleCheckChallenge(ch.id, ch.correctIndex)}
                     >
                       {isRtl ? 'التحقق من الإجابة' : 'Check Answer'}
                     </Button>

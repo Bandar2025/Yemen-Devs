@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { KeyRound } from 'lucide-react';
-import { Button, Card, Input } from '../../../03-design-system';
+import { KeyRound, ShieldAlert } from 'lucide-react';
+import { Button, Input } from '../../../03-design-system';
 import { useAuth, useCommunityState } from '../../../04-ui-state';
+import { AuthLayout } from './AuthLayout';
 
 interface ForgotPasswordPageProps {
   readonly onNavigatePath: (path: string) => void;
@@ -26,90 +27,102 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onNaviga
       setStatusMessage(res.message);
       setDemoToken(res.demoResetToken ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إرسال الطلب');
+      setError(
+        err instanceof Error
+          ? err.message
+          : isRtl
+            ? 'تعذر إرسال الطلب'
+            : 'Unable to send reset request',
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="max-w-md mx-auto py-4 sm:py-6">
-      <Card className="space-y-5">
-        <div className="space-y-1.5 text-start">
-          <div className="inline-flex items-center gap-2 text-[var(--ydc-accent)] text-xs font-semibold">
-            <KeyRound className="w-4 h-4" aria-hidden="true" />
-            <span>{isRtl ? 'استعادة الوصول' : 'Account Recovery'}</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-[var(--ydc-text)] leading-snug">
-            {isRtl ? 'استعادة كلمة المرور' : 'Forgot Password'}
-          </h2>
-          <p className="text-xs sm:text-sm text-[var(--ydc-text-muted)] leading-relaxed">
-            {isRtl
-              ? 'أدخل بريدك الإلكتروني لإرسال رابط إعادة تعيين كلمة المرور.'
-              : 'Enter your email address to receive a password reset link.'}
-          </p>
-        </div>
-
-        {error ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300 text-start"
-          >
-            {error}
-          </div>
-        ) : null}
-
-        {statusMessage ? (
-          <div className="flex flex-col gap-3">
-            <div
-              role="status"
-              className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-3 text-xs text-emerald-800 dark:text-emerald-200 text-start"
-            >
-              {statusMessage}
-            </div>
-            {demoToken ? (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() =>
-                  onNavigatePath(`/reset-password?token=${encodeURIComponent(demoToken)}`)
-                }
-              >
-                {isRtl ? 'إكمال إعادة التعيين (Demo)' : 'Continue Reset (Demo)'}
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <Input
-              id="forgot-email"
-              type="email"
-              label={isRtl ? 'البريد الإلكتروني' : 'Email'}
-              placeholder="developer@yemendevs.org"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-            <Button type="submit" variant="primary" size="lg" disabled={submitting}>
-              {submitting
-                ? isRtl
-                  ? 'جاري الإرسال...'
-                  : 'Sending...'
-                : isRtl
-                  ? 'إرسال رابط الاستعادة'
-                  : 'Send Reset Link'}
-            </Button>
-          </form>
-        )}
-
+    <AuthLayout
+      maxWidth="sm"
+      onNavigatePath={onNavigatePath}
+      headerBadge={
+        <>
+          <KeyRound className="w-4 h-4 text-[#d97706]" aria-hidden="true" />
+          <span>{isRtl ? 'استعادة الوصول' : 'Account Recovery'}</span>
+        </>
+      }
+      title={isRtl ? 'استعادة كلمة المرور' : 'Forgot Password'}
+      subtitle={
+        isRtl
+          ? 'أدخل بريدك الإلكتروني لإرسال رابط إعادة تعيين كلمة المرور.'
+          : 'Enter your email address to receive a password reset link.'
+      }
+      footerSwitch={
         <button
           type="button"
           onClick={() => onNavigatePath('/login')}
-          className="text-xs text-[var(--ydc-accent)] hover:underline text-start cursor-pointer"
+          className="text-[#0f766e] dark:text-[#5eead4] font-bold hover:underline cursor-pointer"
         >
           {isRtl ? 'العودة إلى تسجيل الدخول' : 'Back to Sign In'}
         </button>
-      </Card>
-    </div>
+      }
+    >
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-[var(--ydc-error-border)] bg-[var(--ydc-error-bg)] px-3.5 py-3 text-xs text-[var(--ydc-error-text)] text-start flex items-start gap-2.5"
+        >
+          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="leading-relaxed">{error}</span>
+        </div>
+      ) : null}
+
+      {statusMessage ? (
+        <div className="flex flex-col gap-3">
+          <div
+            role="status"
+            className="rounded-xl border border-[var(--ydc-success-border)] bg-[var(--ydc-success-bg)] px-3.5 py-3 text-xs text-[var(--ydc-success-text)] text-start leading-relaxed"
+          >
+            {statusMessage}
+          </div>
+          {demoToken ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() =>
+                onNavigatePath(`/reset-password?token=${encodeURIComponent(demoToken)}`)
+              }
+            >
+              {isRtl ? 'إكمال إعادة التعيين (Demo)' : 'Continue Reset (Demo)'}
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 text-start">
+          <Input
+            id="forgot-email"
+            type="email"
+            label={isRtl ? 'البريد الإلكتروني' : 'Email'}
+            placeholder="developer@yemendevs.org"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="w-full ydc-cta-gradient font-bold"
+            disabled={submitting}
+          >
+            {submitting
+              ? isRtl
+                ? 'جاري الإرسال...'
+                : 'Sending...'
+              : isRtl
+                ? 'إرسال رابط الاستعادة'
+                : 'Send Reset Link'}
+          </Button>
+        </form>
+      )}
+    </AuthLayout>
   );
 };

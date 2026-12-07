@@ -54,9 +54,14 @@ export function useAppRouter(): AppRouterState {
   }, []);
 
   const navigateToPath = useCallback((rawPath: string) => {
-    const cleanPath = rawPath.split('?')[0] || '/';
-    if (typeof window !== 'undefined' && window.location.pathname + window.location.search !== rawPath) {
-      window.history.pushState({ path: rawPath }, '', rawPath);
+    const normalizedInput = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+    const cleanPath = normalizedInput.split('?')[0].split('#')[0] || '/';
+    if (
+      typeof window !== 'undefined' &&
+      `${window.location.pathname}${window.location.search}${window.location.hash}` !==
+        normalizedInput
+    ) {
+      window.history.pushState({ path: normalizedInput }, '', normalizedInput);
     }
     const standalone = matchStandalonePath(cleanPath);
     setStandaloneRoute(standalone);

@@ -25,8 +25,11 @@ const WorkspaceBuilderView = lazy(() =>
 const AiMentorView = lazy(() =>
   import('./lab/AiMentorView').then((m) => ({ default: m.AiMentorView })),
 );
+const ReadinessCheckerView = lazy(() =>
+  import('./tools/ReadinessCheckerView').then((m) => ({ default: m.ReadinessCheckerView })),
+);
 
-type LabSectionTab = 'catalog' | 'ideas' | 'workspaces' | 'ai-mentor';
+type LabSectionTab = 'catalog' | 'readiness' | 'ideas' | 'workspaces' | 'ai-mentor';
 
 interface ToolsPageProps {
   readonly onNavigate?: (id: RouteId) => void;
@@ -82,6 +85,7 @@ export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
         onChange={setActiveHubTab}
         options={[
           { id: 'catalog', label: isRtl ? 'كتالوج التقنيات' : 'Tech Catalog' },
+          { id: 'readiness', label: isRtl ? 'فاحص الجاهزية' : 'Readiness' },
           { id: 'ideas', label: isRtl ? 'مختبر الأفكار' : 'Idea Lab' },
           { id: 'workspaces', label: isRtl ? 'بيئات العمل' : 'Workspaces' },
           { id: 'ai-mentor', label: isRtl ? 'المرشد الذكي' : 'AI Mentor' },
@@ -172,6 +176,13 @@ export const ToolsPage: React.FC<ToolsPageProps> = ({ onNavigate }) => {
             </Card>
           )}
         </div>
+      ) : null}
+
+      {/* 2. Production Readiness Checker Tab */}
+      {activeHubTab === 'readiness' ? (
+        <Suspense fallback={<SkeletonBlock lines={5} />}>
+          <ReadinessCheckerView />
+        </Suspense>
       ) : null}
 
       {/* 3. Idea Lab Tab */}

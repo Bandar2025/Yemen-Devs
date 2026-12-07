@@ -1,9 +1,11 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
+  createAdminUseCases,
   createAuthUseCases,
   createNotificationUseCases,
   createPhaseOneUseCases,
   createProfileUseCases,
+  createStacksUseCases,
   getAppMode,
 } from './compositionRoot';
 import { AppShell, HomeFeedPage, LaunchScreen } from './layers/02-presentation';
@@ -48,6 +50,11 @@ const AiUpdatesPage = lazy(() =>
     default: m.AiUpdatesPage,
   })),
 );
+const AiMentorPage = lazy(() =>
+  import('./layers/02-presentation/pages/ai/AiMentorPage').then((m) => ({
+    default: m.AiMentorPage,
+  })),
+);
 const GroupsPage = lazy(() =>
   import('./layers/02-presentation/pages/GroupsPage').then((m) => ({
     default: m.GroupsPage,
@@ -56,6 +63,11 @@ const GroupsPage = lazy(() =>
 const LearningPage = lazy(() =>
   import('./layers/02-presentation/pages/LearningPage').then((m) => ({
     default: m.LearningPage,
+  })),
+);
+const WorkspaceStacksPage = lazy(() =>
+  import('./layers/02-presentation/pages/stacks/WorkspaceStacksPage').then((m) => ({
+    default: m.WorkspaceStacksPage,
   })),
 );
 const MembersPage = lazy(() =>
@@ -110,18 +122,87 @@ const AccountSettingsPage = lazy(() =>
     default: m.AccountSettingsPage,
   })),
 );
+const AuthCallbackPage = lazy(() =>
+  import('./layers/02-presentation/pages/auth/AuthCallbackPage').then((m) => ({
+    default: m.AuthCallbackPage,
+  })),
+);
 
-const AuthCallbackPage: React.FC<{ readonly onNavigatePath: (path: string) => void }> = ({
-  onNavigatePath,
-}) => {
-  const { refreshUser } = useAuth();
-  useEffect(() => {
-    refreshUser().then(() => onNavigatePath('/settings/profile'));
-  }, [refreshUser, onNavigatePath]);
-  return <SkeletonBlock lines={4} />;
-};
+// Phase D1 lazy-loaded Admin Console pages (default exports)
+const AdminDashboardPage = lazy(
+  () => import('./layers/02-presentation/pages/admin/AdminDashboardPage'),
+);
+const AdminUsersPage = lazy(() => import('./layers/02-presentation/pages/admin/AdminUsersPage'));
+const AdminReportsPage = lazy(
+  () => import('./layers/02-presentation/pages/admin/AdminReportsPage'),
+);
+const AdminContentPage = lazy(
+  () => import('./layers/02-presentation/pages/admin/AdminContentPage'),
+);
+const AdminAuditPage = lazy(() => import('./layers/02-presentation/pages/admin/AdminAuditPage'));
 
-const AppContent: React.FC = () => {
+interface RouteErrorBoundaryProps {
+  readonly isRtl: boolean;
+  readonly resetKey: string;
+  readonly onGoHome: () => void;
+  readonly children: React.ReactNode;
+}
+
+interface RouteErrorBoundaryState {
+  readonly hasError: boolean;
+}
+
+class RouteErrorBoundary extends React.Component<
+  RouteErrorBoundaryProps,
+  RouteErrorBoundaryState
+> {
+  state: RouteErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): RouteErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: RouteErrorBoundaryProps): void {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render(): React.ReactNode {
+    if (this.state.hasError) {
+      const { isRtl, onGoHome } = this.props;
+      return (
+        <div className="min-h-[60vh] flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-2xl border border-[var(--ydc-border)] bg-[var(--ydc-surface)] p-6 text-center space-y-4">
+            <h2 className="text-lg font-bold text-[var(--ydc-text)]">
+              {isRtl ? 'تعذر تحميل هذه الصفحة' : 'Failed to load this view'}
+            </h2>
+            <p className="text-xs text-[var(--ydc-text-secondary)]">
+              {isRtl
+                ? 'حدث خطأ غير متوقع أثناء تحميل الوحدة البرمجية. يمكنك المحاولة مرة أخرى أو العودة للرئيسية.'
+                : 'An unexpected error occurred while loading this route.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                this.setState({ hasError: false });
+                onGoHome();
+              }}
+              className="px-4 py-2 rounded-xl bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] text-xs font-semibold cursor-pointer"
+            >
+              {isRtl ? 'العودة للرئيسية' : 'Return Home'}
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const AppContent: React.FC<{
+  readonly adminUseCases: ReturnType<typeof createAdminUseCases>;
+}> = ({ adminUseCases }) => {
   const { currentRoute, standaloneRoute, navigate, navigateToPath } = useAppRouter();
   const { isRtl } = useCommunityState();
   const [composerSignal, setComposerSignal] = useState(0);
@@ -161,6 +242,16 @@ const AppContent: React.FC = () => {
         return <AccountSettingsPage onNavigatePath={navigateToPath} />;
       case 'auth-callback':
         return <AuthCallbackPage onNavigatePath={navigateToPath} />;
+      case 'admin-dashboard':
+        return <AdminDashboardPage admin={adminUseCases} onNavigatePath={navigateToPath} />;
+      case 'admin-users':
+        return <AdminUsersPage admin={adminUseCases} onNavigatePath={navigateToPath} />;
+      case 'admin-reports':
+        return <AdminReportsPage admin={adminUseCases} onNavigatePath={navigateToPath} />;
+      case 'admin-content':
+        return <AdminContentPage admin={adminUseCases} onNavigatePath={navigateToPath} />;
+      case 'admin-audit':
+        return <AdminAuditPage admin={adminUseCases} onNavigatePath={navigateToPath} />;
     }
   };
 
@@ -186,40 +277,92 @@ const AppContent: React.FC = () => {
         return <DevLabPage />;
       case 'ai-updates':
         return <AiUpdatesPage />;
+      case 'ai-mentor':
+        return <AiMentorPage />;
       case 'groups':
         return <GroupsPage />;
       case 'learning':
         return <LearningPage />;
+      case 'stacks':
+        return <WorkspaceStacksPage onNavigate={navigate} />;
       case 'members':
         return <MembersPage onNavigate={navigate} />;
       case 'profile':
-        return <ProfilePage onNavigate={navigate} />;
+        return <ProfilePage onNavigate={navigate} onNavigatePath={navigateToPath} />;
     }
   };
+
+  const isAdminStandalone = Boolean(standaloneRoute?.id.startsWith('admin-'));
+  const routeKey = standaloneRoute?.path ?? currentRoute.id;
 
   return (
     <>
       <LaunchScreen open={launchOpen} isRtl={isRtl} onFinish={handleFinishLaunch} />
-      <AppShell
-        currentRoute={currentRoute}
-        standaloneLabel={standaloneRoute}
-        onNavigate={navigate}
-        onNavigatePath={navigateToPath}
-        onCreateNew={handleCreateNew}
-      >
-        <Suspense fallback={<SkeletonBlock lines={5} />}>
-          {standaloneRoute ? renderStandalone(standaloneRoute) : renderPage(currentRoute.id)}
-        </Suspense>
-      </AppShell>
+      {isAdminStandalone && standaloneRoute ? (
+        <RouteErrorBoundary
+          isRtl={isRtl}
+          resetKey={routeKey}
+          onGoHome={() => navigateToPath('/')}
+        >
+          <Suspense
+            fallback={
+              <div className="min-h-screen bg-[var(--ydc-bg)] p-6 flex items-center justify-center">
+                <div className="w-full max-w-xl">
+                  <SkeletonBlock lines={5} />
+                </div>
+              </div>
+            }
+          >
+            {renderStandalone(standaloneRoute)}
+          </Suspense>
+        </RouteErrorBoundary>
+      ) : (
+        <AppShell
+          currentRoute={currentRoute}
+          standaloneLabel={standaloneRoute}
+          onNavigate={navigate}
+          onNavigatePath={navigateToPath}
+          onCreateNew={handleCreateNew}
+        >
+          <RouteErrorBoundary
+            isRtl={isRtl}
+            resetKey={routeKey}
+            onGoHome={() => navigate('home')}
+          >
+            <Suspense fallback={<SkeletonBlock lines={5} />}>
+              {standaloneRoute ? renderStandalone(standaloneRoute) : renderPage(currentRoute.id)}
+            </Suspense>
+          </RouteErrorBoundary>
+        </AppShell>
+      )}
     </>
+  );
+};
+
+const AuthAwareCommunityBridge: React.FC<{
+  readonly useCases: ReturnType<typeof createPhaseOneUseCases>;
+  readonly stacksUseCases: ReturnType<typeof createStacksUseCases>;
+  readonly children: React.ReactNode;
+}> = ({ useCases, stacksUseCases, children }) => {
+  const { session } = useAuth();
+  return (
+    <CommunityProvider
+      useCases={useCases}
+      stacksUseCases={stacksUseCases}
+      isAuthenticated={session.isAuthenticated}
+    >
+      {children}
+    </CommunityProvider>
   );
 };
 
 export default function App() {
   const useCases = useMemo(() => createPhaseOneUseCases(), []);
+  const stacksUseCases = useMemo(() => createStacksUseCases(), []);
   const authUseCases = useMemo(() => createAuthUseCases(), []);
   const profileUseCases = useMemo(() => createProfileUseCases(), []);
   const notificationUseCases = useMemo(() => createNotificationUseCases(), []);
+  const adminUseCases = useMemo(() => createAdminUseCases(), []);
   const isDemoMode = getAppMode() === 'demo';
 
   return (
@@ -228,9 +371,9 @@ export default function App() {
         notificationUseCases={notificationUseCases}
         isDemoMode={isDemoMode}
       >
-        <CommunityProvider useCases={useCases}>
-          <AppContent />
-        </CommunityProvider>
+        <AuthAwareCommunityBridge useCases={useCases} stacksUseCases={stacksUseCases}>
+          <AppContent adminUseCases={adminUseCases} />
+        </AuthAwareCommunityBridge>
       </NotificationProvider>
     </AuthProvider>
   );

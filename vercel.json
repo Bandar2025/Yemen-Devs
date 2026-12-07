@@ -9,11 +9,15 @@
   },
   "rewrites": [
     {
+      "source": "/api",
+      "destination": "/api/index"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api/|assets/|src/assets/).*)",
+      "source": "/((?!api/|api$|assets/|src/assets/|yemen_devs_social_card.jpg).*)",
       "destination": "/index.html"
     }
   ]

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, Save, Shield } from 'lucide-react';
+import { ExternalLink, Save, Shield, ShieldCheck } from 'lucide-react';
 import {
   Button,
   Card,
@@ -9,6 +9,7 @@ import {
   Textarea,
 } from '../../../03-design-system';
 import { useAuth, useCommunityState } from '../../../04-ui-state';
+import { isStaffRole } from '../../../08-domain';
 
 interface ProfileSettingsPageProps {
   readonly onNavigatePath: (path: string) => void;
@@ -131,7 +132,17 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isStaffRole(session.user?.role, session.user?.isAdmin) ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => onNavigatePath('/admin')}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isRtl ? 'لوحة الإدارة' : 'Admin Console'}</span>
+            </Button>
+          ) : null}
           {session.user?.username ? (
             <Button
               variant="secondary"

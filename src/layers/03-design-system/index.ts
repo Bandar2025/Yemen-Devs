@@ -11,3 +11,4 @@ export * from './Modal';
 export * from './PageHeader';
 export * from './StatusLabel';
 export * from './InfoTooltip';
+export * from './SocialAuthButtons';

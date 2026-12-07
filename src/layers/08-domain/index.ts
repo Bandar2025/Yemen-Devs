@@ -7,4 +7,5 @@ export * from './lab';
 export * from './userSpace';
 export * from './learningCatalog';
 export * from './tools';
-
+export * from './stacksTypes';
+export * from './admin';

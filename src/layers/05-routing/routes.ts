@@ -17,7 +17,6 @@ export const APP_ROUTES: readonly RouteMeta[] = [
     labelEn: 'Discussions',
     descriptionAr: 'مقترحات معمارية وحوارات هندسية معمقة',
     descriptionEn: 'Engineering debates and architectural RFCs',
-    primaryMobileTab: true,
   },
   {
     id: 'qa',
@@ -26,7 +25,6 @@ export const APP_ROUTES: readonly RouteMeta[] = [
     labelEn: 'Q&A & Issues',
     descriptionAr: 'حلول المشكلات البرمجية وتتبع الأسئلة المفتوحة',
     descriptionEn: 'Technical troubleshooting and verified answers',
-    primaryMobileTab: true,
   },
   {
     id: 'projects',
@@ -52,6 +50,7 @@ export const APP_ROUTES: readonly RouteMeta[] = [
     labelEn: 'Developer Lab',
     descriptionAr: 'أدوات تفاعلية سريعة داخل المتصفح للتنسيق والفحص والتحويل بأسلوب مبسط',
     descriptionEn: 'Fast client-side interactive utilities for formatting, encoding, and testing',
+    primaryMobileTab: true,
   },
   {
     id: 'ai-updates',
@@ -60,6 +59,14 @@ export const APP_ROUTES: readonly RouteMeta[] = [
     labelEn: 'AI & Tech Updates',
     descriptionAr: 'مستجدات النماذج اللغوية وأطر العمل والأبحاث العملية',
     descriptionEn: 'Model releases, Arabic AI benchmarks, and dev tooling',
+  },
+  {
+    id: 'ai-mentor',
+    path: '/ai-mentor',
+    labelAr: 'المرشد الذكي',
+    labelEn: 'AI Mentor',
+    descriptionAr: 'استشارات معمارية وهندسية متصلة بنموذج Gemini',
+    descriptionEn: 'Gemini-powered technical architecture and PostgreSQL RLS mentor',
   },
   {
     id: 'groups',
@@ -76,6 +83,14 @@ export const APP_ROUTES: readonly RouteMeta[] = [
     labelEn: 'Learning & Resources',
     descriptionAr: 'مسارات تعلم مهيكلة وشروحات عربية وإنجليزية منتقاة',
     descriptionEn: 'Structured engineering roadmaps and curated tutorials',
+  },
+  {
+    id: 'stacks',
+    path: '/stacks',
+    labelAr: 'بيئات العمل',
+    labelEn: 'Workspace Stacks',
+    descriptionAr: 'مختبر بيئات العمل وتكامل Supabase وسياسات الأمان RLS',
+    descriptionEn: 'Custom workspace stacks and Supabase RLS provisioning',
   },
   {
     id: 'members',
@@ -104,7 +119,12 @@ export type StandalonePageId =
   | 'public-profile'
   | 'settings-profile'
   | 'settings-account'
-  | 'auth-callback';
+  | 'auth-callback'
+  | 'admin-dashboard'
+  | 'admin-users'
+  | 'admin-reports'
+  | 'admin-content'
+  | 'admin-audit';
 
 export interface StandaloneRouteMatch {
   readonly id: StandalonePageId;
@@ -209,6 +229,61 @@ export function matchStandalonePath(pathname: string): StandaloneRouteMatch | nu
       labelEn: 'Completing Sign In',
       descriptionAr: 'جاري التحقق من جلسة OAuth',
       descriptionEn: 'Completing OAuth sign in',
+      params: {},
+    };
+  }
+  if (normalized === '/admin') {
+    return {
+      id: 'admin-dashboard',
+      path: '/admin',
+      labelAr: 'لوحة الإدارة',
+      labelEn: 'Admin Overview',
+      descriptionAr: 'مؤشرات الحوكمة وإدارة المجتمع والمحتوى',
+      descriptionEn: 'Governance KPIs, moderation overview, and platform operations',
+      params: {},
+    };
+  }
+  if (normalized === '/admin/users') {
+    return {
+      id: 'admin-users',
+      path: '/admin/users',
+      labelAr: 'المستخدمون والصلاحيات',
+      labelEn: 'Users & Roles',
+      descriptionAr: 'إدارة الأدوار وحسابات الأعضاء وحالات الإيقاف',
+      descriptionEn: 'Manage user roles, moderation staff, and suspensions',
+      params: {},
+    };
+  }
+  if (normalized === '/admin/reports') {
+    return {
+      id: 'admin-reports',
+      path: '/admin/reports',
+      labelAr: 'البلاغات والمراجعة',
+      labelEn: 'Reports Queue',
+      descriptionAr: 'مراجعة البلاغات واتخاذ إجراءات الإشراف',
+      descriptionEn: 'Review flagged community content and resolve reports',
+      params: {},
+    };
+  }
+  if (normalized === '/admin/content') {
+    return {
+      id: 'admin-content',
+      path: '/admin/content',
+      labelAr: 'إدارة المحتوى المنسق',
+      labelEn: 'Curated Content',
+      descriptionAr: 'نشر مسارات التعلم وتحديثات الذكاء الاصطناعي ومراكز المحافظات',
+      descriptionEn: 'Curate learning roadmaps, AI updates, and governorate tech hubs',
+      params: {},
+    };
+  }
+  if (normalized === '/admin/audit') {
+    return {
+      id: 'admin-audit',
+      path: '/admin/audit',
+      labelAr: 'سجل التدقيق الأمني',
+      labelEn: 'Audit Logs',
+      descriptionAr: 'متابعة الأحداث الإدارية الحساسة والتغييرات',
+      descriptionEn: 'Inspect privileged actions and security events',
       params: {},
     };
   }

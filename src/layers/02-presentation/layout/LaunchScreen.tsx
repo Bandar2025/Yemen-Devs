@@ -109,7 +109,7 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
           <button
             type="button"
             onClick={onFinish}
-            className="absolute top-5 end-5 z-20 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-900/75 px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-indigo-400/70 hover:text-white transition-colors cursor-pointer"
+            className="absolute top-5 end-5 z-20 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-900/75 px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-teal-400/70 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{isRtl ? 'تخطي' : 'Skip'}</span>
@@ -152,18 +152,18 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
 
           <div className="relative z-10 text-center">
             <div
-              className="mb-2 flex items-center justify-center gap-2.5 font-mono text-[11px] tracking-[0.16em] text-indigo-300"
+              className="mb-2 flex items-center justify-center gap-2.5 font-mono text-[11px] tracking-[0.16em] text-teal-300"
               dir="ltr"
             >
-              <span className="h-px w-6 bg-gradient-to-r from-transparent to-indigo-400" />
+              <span className="h-px w-6 bg-gradient-to-r from-transparent to-teal-400" />
               <span>YEMEN DEVS · COMMUNITY</span>
-              <span className="h-px w-6 bg-gradient-to-l from-transparent to-indigo-400" />
+              <span className="h-px w-6 bg-gradient-to-l from-transparent to-amber-400" />
             </div>
 
             <h2 className="text-2xl sm:text-3xl font-bold text-white">
               {isRtl ? 'مرحباً بك في ' : 'Welcome to '}
               <span
-                className="bg-gradient-to-r from-[#8c94ff] to-cyan-300 bg-clip-text text-transparent"
+                className="bg-gradient-to-r from-[#2dd4bf] via-[#14b8a6] to-[#f59e0b] bg-clip-text text-transparent"
                 dir="ltr"
               >
                 Yemen Devs
@@ -175,11 +175,11 @@ export const LaunchScreen: React.FC<LaunchScreenProps> = ({
           <div className="relative z-10 mt-6 w-full max-w-sm" dir="ltr">
             <div className="mb-2 flex justify-between text-xs text-slate-400" dir={isRtl ? 'rtl' : 'ltr'}>
               <span>{isRtl ? 'جارٍ تهيئة المنصة' : 'Initializing workspace'}</span>
-              <strong className="font-mono tabular-nums text-indigo-300">{progress}%</strong>
+              <strong className="font-mono tabular-nums text-teal-300">{progress}%</strong>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full border border-slate-700/50 bg-slate-900/80">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-violet-400 shadow-[0_0_14px_rgba(34,211,238,0.55)] transition-all duration-100"
+                className="h-full rounded-full bg-gradient-to-r from-teal-500 via-cyan-400 to-amber-400 shadow-[0_0_14px_rgba(20,184,166,0.55)] transition-all duration-100"
                 style={{ width: `${progress}%` }}
               />
             </div>

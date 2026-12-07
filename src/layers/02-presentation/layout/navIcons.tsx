@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   BookOpen,
+  Box,
   Cpu,
   FlaskConical,
   FolderGit2,
@@ -8,6 +9,7 @@ import {
   Home,
   Layers,
   MessageSquare,
+  Sparkles,
   User,
   Users,
   Wrench,
@@ -30,10 +32,14 @@ export function renderRouteIcon(id: RouteId, className = 'w-4 h-4 shrink-0'): Re
       return <FlaskConical className={className} aria-hidden="true" />;
     case 'ai-updates':
       return <Cpu className={className} aria-hidden="true" />;
+    case 'ai-mentor':
+      return <Sparkles className={className} aria-hidden="true" />;
     case 'groups':
       return <Layers className={className} aria-hidden="true" />;
     case 'learning':
       return <BookOpen className={className} aria-hidden="true" />;
+    case 'stacks':
+      return <Box className={className} aria-hidden="true" />;
     case 'members':
       return <Users className={className} aria-hidden="true" />;
     case 'profile':

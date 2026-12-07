@@ -39,6 +39,7 @@ export interface IAuthContract {
   confirmPasswordReset(token: string, newPassword: string): Promise<void>;
   verifyEmail(token: string): Promise<{ verified: boolean }>;
   getGoogleAuthUrl?(redirectTo: string): Promise<string>;
+  getGitHubAuthUrl?(redirectTo: string): Promise<string>;
   exchangeOAuthCode?(code: string): Promise<AuthSessionResult>;
   changePassword?(
     currentPassword: string,

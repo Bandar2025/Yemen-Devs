@@ -8,6 +8,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  ShieldCheck,
   Timer,
   Trash2,
 } from 'lucide-react';
@@ -22,8 +23,8 @@ import {
   Select,
   Textarea,
 } from '../../03-design-system';
-import { useCommunityState } from '../../04-ui-state';
-import type { PomodoroSessionState, RouteId } from '../../08-domain';
+import { useAuth, useCommunityState } from '../../04-ui-state';
+import { isStaffRole, type PomodoroSessionState, type RouteId } from '../../08-domain';
 import { PostCard } from '../components/PostCard';
 
 type ProfileTab = 'posts' | 'projects' | 'bookmarks' | 'notes' | 'focus';
@@ -34,9 +35,11 @@ const POMODORO_SECONDS: Record<PomodoroSessionState['mode'], number> = {
   'long-break': 15 * 60,
 };
 
-export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void }> = ({
-  onNavigate,
-}) => {
+export const ProfilePage: React.FC<{
+  readonly onNavigate: (id: RouteId) => void;
+  readonly onNavigatePath?: (path: string) => void;
+}> = ({ onNavigate, onNavigatePath }) => {
+  const { session } = useAuth();
   const {
     isRtl,
     members,
@@ -237,7 +240,20 @@ export const ProfilePage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
             </div>
           </div>
 
-          <div className="shrink-0 w-full md:w-64">
+          <div className="shrink-0 w-full md:w-64 space-y-2.5">
+            {session.isAuthenticated &&
+            onNavigatePath &&
+            isStaffRole(session.user?.role, session.user?.isAdmin) ? (
+              <Button
+                variant="primary"
+                size="sm"
+                className="w-full"
+                onClick={() => onNavigatePath('/admin')}
+              >
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                <span>{isRtl ? 'لوحة الإدارة' : 'Admin Console'}</span>
+              </Button>
+            ) : null}
             <Select
               id="demo-member-switcher"
               label={isRtl ? 'تبديل عضو المعاينة:' : 'Switch Demo Profile:'}

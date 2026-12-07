@@ -12,20 +12,29 @@ import multer from 'multer';
 import sharp from 'sharp';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
+  adminSuspendSchema,
   aiMentorQuerySchema,
+  challengeProgressSchema,
   changeEmailSchema,
   changePasswordSchema,
   createNotificationSchema,
+  curatedContentSchema,
   detectImageMimeFromMagicBytes,
   loginSchema,
   MAX_AVATAR_BYTES,
   profileUpdateSchema,
   registerSchema,
+  reportCreateSchema,
+  reportResolutionSchema,
   resetConfirmSchema,
   resetRequestSchema,
+  stackCreateSchema,
+  userRoleSchema,
   verifyEmailSchema,
 } from './layers/10-validation';
-import { createServerContainer } from './serverCompositionRoot';
+import type { ReportStatus, UserRole } from './layers/08-domain';
+import { createAdminMiddlewares, type AdminRequest } from './middleware/adminAuth';
+import { createServerContainer, resolveSupabaseServerCredentials } from './serverCompositionRoot';
 
 dotenv.config();
 
@@ -130,6 +139,11 @@ export function createApiApp(): express.Express {
   const container = createServerContainer();
   const app = express();
   const rateLimiter = new MemoryRateLimiter();
+  const { requireAuth, requireStaff, requireAdmin } = createAdminMiddlewares({
+    sessionCookieName: SESSION_COOKIE,
+    authUseCases: container.authUseCases,
+    adminRepository: container.adminRepository,
+  });
 
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -139,6 +153,30 @@ export function createApiApp(): express.Express {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
+
+  // ── Route & Path Normalization for Vercel Serverless Only ──
+  // On Express + Vite (server.ts), frontend modules (/src/*, /@vite/*, /assets/*)
+  // and SPA routes MUST pass through untouched without being prefixed with /api.
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      // If Vercel rewrote request to /api/index, retrieve the original URL
+      const originalHeaderUrl =
+        (req.headers['x-matched-path'] as string) ||
+        (req.headers['x-forwarded-uri'] as string) ||
+        (req.headers['x-invoke-path'] as string);
+
+      if (originalHeaderUrl && originalHeaderUrl !== '/api/index' && originalHeaderUrl !== '/api') {
+        req.url = originalHeaderUrl;
+      }
+
+      // Ensure path starts with /api if stripped by serverless rewrites
+      if (!req.url.startsWith('/api') && req.url !== '/' && !req.url.startsWith('/?')) {
+        req.url = `/api${req.url.startsWith('/') ? '' : '/'}${req.url}`;
+      }
+
+      next();
+    });
+  }
 
   function enforceAuthIpAndEmailRateLimit(
     scope: string,
@@ -175,14 +213,14 @@ export function createApiApp(): express.Express {
 
   // ── Health check ──
   app.get('/api/health', (_req, res) => {
+    const creds = resolveSupabaseServerCredentials();
     res.json({
       ok: true,
       mode: container.mode,
-      supabaseConfigured: Boolean(
-        process.env.VITE_SUPABASE_URL &&
-          process.env.VITE_SUPABASE_ANON_KEY &&
-          process.env.SUPABASE_SERVICE_ROLE_KEY,
-      ),
+      supabaseConfigured: Boolean(creds.url && creds.anonKey),
+      hasServiceRole: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY),
+      nodeEnv: process.env.NODE_ENV,
+      serverTime: new Date().toISOString(),
     });
   });
 
@@ -254,6 +292,9 @@ export function createApiApp(): express.Express {
       if (session.accessToken && session.refreshToken) {
         setSessionCookies(req, res, session.accessToken, session.refreshToken);
       }
+      const role = await container.adminRepository
+        .getRoleByUserId(session.user.id)
+        .catch(() => (session.user.isAdmin ? ('admin' as const) : ('user' as const)));
       await container.auditLogger.recordEvent({
         actorId: session.user.id,
         action: 'auth.login.http',
@@ -262,7 +303,7 @@ export function createApiApp(): express.Express {
       });
       res.json({
         ok: true,
-        data: { user: session.user },
+        data: { user: { ...session.user, role, isAdmin: role === 'admin' || session.user.isAdmin } },
       });
     } catch {
       res.status(401).json({ ok: false, error: 'بيانات الدخول غير صحيحة' });
@@ -298,18 +339,32 @@ export function createApiApp(): express.Express {
     res.json({ ok: true, data: { refreshed: true } });
   });
 
-  app.get('/api/auth/me', async (req: Request, res: Response) => {
-    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
-    if (!accessToken) {
-      res.status(401).json({ ok: false, error: 'غير مصرح' });
-      return;
+  app.get('/api/auth/me', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+      if (!accessToken) {
+        res.status(401).json({ ok: false, error: 'غير مصرح' });
+        return;
+      }
+      const user = await container.authUseCases.getCurrentUser(accessToken);
+      if (!user) {
+        res.status(401).json({ ok: false, error: 'غير مصرح' });
+        return;
+      }
+      const role = await container.adminRepository
+        .getRoleByUserId(user.id)
+        .catch(() => (user.isAdmin ? ('admin' as const) : ('user' as const)));
+      res.json({
+        ok: true,
+        data: {
+          ...user,
+          role,
+          isAdmin: role === 'admin' || user.isAdmin,
+        },
+      });
+    } catch (err) {
+      next(err);
     }
-    const user = await container.authUseCases.getCurrentUser(accessToken);
-    if (!user) {
-      res.status(401).json({ ok: false, error: 'غير مصرح' });
-      return;
-    }
-    res.json({ ok: true, data: user });
   });
 
   app.post('/api/auth/reset-request', async (req: Request, res: Response) => {
@@ -364,9 +419,42 @@ export function createApiApp(): express.Express {
     try {
       const appUrl = resolveAppUrl(req);
       const redirectUrl = await container.authContract.getGoogleAuthUrl(
-        `${appUrl}/api/auth/google/callback`,
+        `${appUrl}/api/auth/callback`,
       );
       res.redirect(redirectUrl);
+    } catch {
+      res.redirect('/login?oauth=error');
+    }
+  });
+
+  app.get('/api/auth/github', async (req: Request, res: Response) => {
+    if (!container.authContract.getGitHubAuthUrl) {
+      res.redirect('/login?oauth=demo-unavailable');
+      return;
+    }
+    try {
+      const appUrl = resolveAppUrl(req);
+      const redirectUrl = await container.authContract.getGitHubAuthUrl(
+        `${appUrl}/api/auth/callback`,
+      );
+      res.redirect(redirectUrl);
+    } catch {
+      res.redirect('/login?oauth=error');
+    }
+  });
+
+  app.get('/api/auth/callback', async (req: Request, res: Response) => {
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    if (!code || !container.authContract.exchangeOAuthCode) {
+      res.redirect('/login?oauth=error');
+      return;
+    }
+    try {
+      const session = await container.authContract.exchangeOAuthCode(code);
+      if (session.accessToken && session.refreshToken) {
+        setSessionCookies(req, res, session.accessToken, session.refreshToken);
+      }
+      res.redirect('/settings/profile');
     } catch {
       res.redirect('/login?oauth=error');
     }
@@ -754,6 +842,360 @@ export function createApiApp(): express.Express {
     }
   });
 
+  // ── Workspace Stacks & Daily Challenge Progress Endpoints (Supabase RLS) ──
+  app.get('/api/stacks', async (req: Request, res: Response) => {
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    try {
+      const result = await container.stacksUseCases.listStacks(accessToken);
+      res.json({ ok: true, data: result });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر تحميل بيئات العمل',
+      });
+    }
+  });
+
+  app.post('/api/stacks', async (req: Request, res: Response) => {
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const user = await container.authUseCases.getCurrentUser(accessToken);
+    if (!user || !accessToken) {
+      res.status(401).json({ ok: false, error: 'يرجى تسجيل الدخول لمزامنة بيئات العمل' });
+      return;
+    }
+
+    const parsed = stackCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'بيانات بيئة العمل غير صالحة',
+      });
+      return;
+    }
+
+    try {
+      const created = await container.stacksRepository.createStack(parsed.data, accessToken);
+      res.status(201).json({ ok: true, data: created });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر إنشاء بيئة العمل',
+      });
+    }
+  });
+
+  app.delete('/api/stacks/:id', async (req: Request, res: Response) => {
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const user = await container.authUseCases.getCurrentUser(accessToken);
+    if (!user || !accessToken) {
+      res.status(401).json({ ok: false, error: 'غير مصرح' });
+      return;
+    }
+
+    try {
+      const deleted = await container.stacksRepository.deleteStack(req.params.id, accessToken);
+      if (!deleted) {
+        res.status(404).json({ ok: false, error: 'بيئة العمل غير موجودة' });
+        return;
+      }
+      res.json({ ok: true, data: { deleted: true } });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر حذف بيئة العمل',
+      });
+    }
+  });
+
+  app.get('/api/challenges/progress', async (req: Request, res: Response) => {
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const user = await container.authUseCases.getCurrentUser(accessToken);
+    if (!user || !accessToken) {
+      res.status(401).json({ ok: false, error: 'غير مصرح' });
+      return;
+    }
+
+    try {
+      const items = await container.challengeRepository.listProgress(accessToken);
+      res.json({ ok: true, data: { items } });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر تحميل تقدم التحديات',
+      });
+    }
+  });
+
+  app.post('/api/challenges/progress', async (req: Request, res: Response) => {
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const user = await container.authUseCases.getCurrentUser(accessToken);
+    if (!user || !accessToken) {
+      res.status(401).json({ ok: false, error: 'غير مصرح' });
+      return;
+    }
+
+    const parsed = challengeProgressSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'بيانات التحدي غير صالحة',
+      });
+      return;
+    }
+
+    try {
+      const saved = await container.challengeRepository.saveProgress(parsed.data, accessToken);
+      res.json({ ok: true, data: saved });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر حفظ تقدم التحدي',
+      });
+    }
+  });
+
+  // ── Community Reports & Curated Ecosystem Content ──
+  app.get('/api/curated-content', async (_req: Request, res: Response) => {
+    try {
+      const items = await container.adminUseCases.listCuratedContent(false);
+      res.json({ ok: true, data: items });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر جلب المحتوى المنسق',
+      });
+    }
+  });
+
+  app.post('/api/reports', requireAuth, async (req: AdminRequest, res: Response) => {
+    const parsed = reportCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'بيانات البلاغ غير مكتملة',
+      });
+      return;
+    }
+
+    try {
+      const report = await container.adminUseCases.submitReport(
+        req.adminUser!.id,
+        parsed.data,
+        { ipHash: hashIp(req.ip), userAgent: req.get('user-agent') },
+      );
+      res.status(201).json({ ok: true, data: report });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر إرسال البلاغ',
+      });
+    }
+  });
+
+  // ── Phase D1 Admin & Governance Routes (Protected by requireStaff / requireAdmin) ──
+  app.get('/api/admin/overview', requireStaff, async (_req: AdminRequest, res: Response) => {
+    try {
+      const stats = await container.adminUseCases.getStats();
+      res.json({ ok: true, data: stats });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر جلب إحصائيات الإدارة',
+      });
+    }
+  });
+
+  app.get('/api/admin/users', requireAdmin, async (req: AdminRequest, res: Response) => {
+    try {
+      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+      const rawRole = typeof req.query.role === 'string' ? req.query.role : 'all';
+      const roleFilter: UserRole | 'all' =
+        rawRole === 'admin' || rawRole === 'moderator' || rawRole === 'user'
+          ? rawRole
+          : 'all';
+
+      const users = await container.adminUseCases.listUsers({ search, role: roleFilter });
+      res.json({ ok: true, data: users });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر جلب المستخدمين',
+      });
+    }
+  });
+
+  app.patch('/api/admin/users/:id/role', requireAdmin, async (req: AdminRequest, res: Response) => {
+    const roleParsed = userRoleSchema.safeParse(req.body?.role);
+    if (!roleParsed.success) {
+      res.status(400).json({ ok: false, error: 'الدور المحدد غير صالح.' });
+      return;
+    }
+
+    try {
+      const updated = await container.adminUseCases.updateUserRole(
+        req.adminUser!.id,
+        String(req.params.id),
+        roleParsed.data,
+        { ipHash: hashIp(req.ip), userAgent: req.get('user-agent') },
+      );
+      res.json({ ok: true, data: updated });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر تحديث صلاحية المستخدم',
+      });
+    }
+  });
+
+  app.patch('/api/admin/users/:id/suspend', requireAdmin, async (req: AdminRequest, res: Response) => {
+    const parsed = adminSuspendSchema.safeParse({
+      userId: String(req.params.id),
+      durationDays: req.body?.durationDays ?? null,
+      reason: req.body?.reason,
+    });
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'بيانات الإيقاف غير صالحة',
+      });
+      return;
+    }
+
+    try {
+      const updated = await container.adminUseCases.suspendUser(
+        req.adminUser!.id,
+        parsed.data.userId,
+        parsed.data.durationDays,
+        parsed.data.reason,
+        { ipHash: hashIp(req.ip), userAgent: req.get('user-agent') },
+      );
+      res.json({ ok: true, data: updated });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر تحديث حالة الإيقاف',
+      });
+    }
+  });
+
+  app.get('/api/admin/reports', requireStaff, async (req: AdminRequest, res: Response) => {
+    try {
+      const rawStatus = typeof req.query.status === 'string' ? req.query.status : 'all';
+      const statusFilter: ReportStatus | 'all' =
+        rawStatus === 'pending' ||
+        rawStatus === 'in_review' ||
+        rawStatus === 'resolved' ||
+        rawStatus === 'dismissed'
+          ? rawStatus
+          : 'all';
+
+      const reports = await container.adminUseCases.listReports({ status: statusFilter });
+      res.json({ ok: true, data: reports });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر جلب البلاغات',
+      });
+    }
+  });
+
+  app.patch('/api/admin/reports/:id', requireStaff, async (req: AdminRequest, res: Response) => {
+    const parsed = reportResolutionSchema.safeParse({
+      reportId: String(req.params.id),
+      status: req.body?.status,
+      resolutionNote: req.body?.resolutionNote,
+    });
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'بيانات معالجة البلاغ غير صالحة',
+      });
+      return;
+    }
+
+    try {
+      const resolved = await container.adminUseCases.resolveReport(
+        req.adminUser!.id,
+        parsed.data,
+        { ipHash: hashIp(req.ip), userAgent: req.get('user-agent') },
+      );
+      res.json({ ok: true, data: resolved });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر تحديث البلاغ',
+      });
+    }
+  });
+
+  app.get('/api/admin/content', requireStaff, async (req: AdminRequest, res: Response) => {
+    try {
+      const includeDrafts = req.query.includeDrafts !== '0';
+      const items = await container.adminUseCases.listCuratedContent(includeDrafts);
+      res.json({ ok: true, data: items });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر جلب المحتوى المنسق',
+      });
+    }
+  });
+
+  app.post('/api/admin/content', requireStaff, async (req: AdminRequest, res: Response) => {
+    const parsed = curatedContentSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'بيانات المحتوى المنسق غير صالحة',
+      });
+      return;
+    }
+
+    try {
+      const saved = await container.adminUseCases.upsertCuratedContent(
+        req.adminUser!.id,
+        parsed.data,
+        { ipHash: hashIp(req.ip), userAgent: req.get('user-agent') },
+      );
+      res.status(201).json({ ok: true, data: saved });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر حفظ المحتوى',
+      });
+    }
+  });
+
+  app.delete('/api/admin/content/:id', requireAdmin, async (req: AdminRequest, res: Response) => {
+    try {
+      await container.adminUseCases.deleteCuratedContent(
+        req.adminUser!.id,
+        String(req.params.id),
+        { ipHash: hashIp(req.ip), userAgent: req.get('user-agent') },
+      );
+      res.json({ ok: true, data: { deleted: true } });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر حذف المحتوى',
+      });
+    }
+  });
+
+  app.get('/api/admin/audit', requireAdmin, async (req: AdminRequest, res: Response) => {
+    try {
+      const rawLimit = Number(req.query.limit ?? 50);
+      const limit = Number.isFinite(rawLimit) ? rawLimit : 50;
+      const logs = await container.adminUseCases.listAuditLogs(limit);
+      res.json({ ok: true, data: logs });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر جلب سجل التدقيق',
+      });
+    }
+  });
+
   // ── AI Technical Mentor Endpoint ──
   app.post('/api/ai/mentor', async (req: Request, res: Response) => {
     const ipCheck = rateLimiter.consume(`mentor:ip:${hashIp(req.ip)}`, 20, 900_000);
@@ -878,10 +1320,29 @@ export function createApiApp(): express.Express {
     });
   });
 
-  // Global API error guard
-  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    const message = err instanceof Error ? err.message : 'خطأ داخلي في الخادم';
-    res.status(500).json({ ok: false, error: message });
+  // ── Global API error guard (catches any error in Express pipeline) ──
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const errorObj = err instanceof Error ? err : new Error(String(err));
+    console.error(`[API Error] ${req.method} ${req.originalUrl || req.url}:`, errorObj.message);
+
+    if (res.headersSent) {
+      return;
+    }
+
+    const message = errorObj.message || 'خطأ داخلي في الخادم';
+    const isAuthError =
+      message.includes('غير مصرح') ||
+      message.includes('جلسة') ||
+      message.includes('صلاحية');
+
+    const status = isAuthError ? 401 : 500;
+
+    res.status(status).json({
+      ok: false,
+      error: message,
+      path: req.originalUrl || req.url,
+      timestamp: new Date().toISOString(),
+    });
   });
 
   return app;
