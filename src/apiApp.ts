@@ -40,6 +40,7 @@ import {
   verifyEmailSchema,
 } from './layers/10-validation';
 import type { ReportStatus, UserRole } from './layers/08-domain';
+import type { OAuthPkceStorage } from './layers/11-repository-contracts';
 import { createAdminMiddlewares, type AdminRequest } from './middleware/adminAuth';
 import {
   createServerContainer,
@@ -51,13 +52,27 @@ dotenv.config();
 
 const SESSION_COOKIE = 'yd_session';
 const REFRESH_COOKIE = 'yd_refresh';
+const OAUTH_PKCE_COOKIE = 'yd_pkce_state';
+const FALLBACK_PKCE_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getIpHashSalt(): string {
   return process.env.IP_HASH_SALT || process.env.SUPABASE_SERVICE_ROLE_KEY || 'ydc_local_salt_v2';
 }
 
+function getPkceSigningSecret(): string {
+  return (
+    process.env.SESSION_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    FALLBACK_PKCE_SECRET
+  );
+}
+
 function isHttpsRequest(req: Request): boolean {
-  return req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  return req.secure || forwardedProto === 'https';
 }
 
 function hashIp(ip: string | undefined): string {
@@ -68,11 +83,22 @@ function hashIp(ip: string | undefined): string {
     .slice(0, 32);
 }
 
+function isLocalHostHeader(host: string): boolean {
+  const hostname = host.split(':')[0]?.toLowerCase() ?? '';
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
 function resolveAppUrl(req: Request): string {
+  const forwardedHost = (req.get('x-forwarded-host') || req.get('host') || '')
+    .split(',')[0]
+    ?.trim();
+  if (forwardedHost && !isLocalHostHeader(forwardedHost)) {
+    const proto = isHttpsRequest(req) ? 'https' : 'http';
+    return `${proto}://${forwardedHost}`;
+  }
   if (process.env.VITE_APP_URL) {
     return process.env.VITE_APP_URL.replace(/\/+$/, '');
   }
-  const forwardedHost = req.get('x-forwarded-host') || req.get('host');
   if (forwardedHost) {
     const proto = isHttpsRequest(req) ? 'https' : 'http';
     return `${proto}://${forwardedHost}`;
@@ -86,6 +112,72 @@ function resolveAppUrl(req: Request): string {
   return `http://localhost:${process.env.PORT || 3000}`;
 }
 
+function signPkcePayload(entries: Record<string, string>): string {
+  const payloadB64 = Buffer.from(JSON.stringify(entries), 'utf8').toString('base64url');
+  const sigB64 = crypto
+    .createHmac('sha256', getPkceSigningSecret())
+    .update(payloadB64)
+    .digest('base64url');
+  return `${payloadB64}.${sigB64}`;
+}
+
+function verifyPkcePayload(rawCookie: string | undefined): Record<string, string> {
+  if (!rawCookie || typeof rawCookie !== 'string') return {};
+  const dotIndex = rawCookie.indexOf('.');
+  if (dotIndex <= 0) return {};
+  const payloadB64 = rawCookie.slice(0, dotIndex);
+  const sigB64 = rawCookie.slice(dotIndex + 1);
+  if (!payloadB64 || !sigB64) return {};
+
+  const expectedSigB64 = crypto
+    .createHmac('sha256', getPkceSigningSecret())
+    .update(payloadB64)
+    .digest('base64url');
+
+  const actualBuf = Buffer.from(sigB64, 'utf8');
+  const expectedBuf = Buffer.from(expectedSigB64, 'utf8');
+  if (actualBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(actualBuf, expectedBuf)) {
+    return {};
+  }
+
+  try {
+    const decoded = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+      return {};
+    }
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(decoded as Record<string, unknown>)) {
+      if (typeof v === 'string') {
+        out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function createCookieBackedPkceStorage(initialEntries: Record<string, string> = {}): {
+  storage: OAuthPkceStorage;
+  exportEntries: () => Record<string, string>;
+} {
+  const map = new Map<string, string>(Object.entries(initialEntries));
+  return {
+    storage: {
+      getItem(key: string): string | null {
+        return map.get(key) ?? null;
+      },
+      setItem(key: string, value: string): void {
+        map.set(key, value);
+      },
+      removeItem(key: string): void {
+        map.delete(key);
+      },
+    },
+    exportEntries: () => Object.fromEntries(map.entries()),
+  };
+}
+
 function setSessionCookies(
   req: Request,
   res: Response,
@@ -93,30 +185,45 @@ function setSessionCookies(
   refreshToken: string,
 ): void {
   const secure = isHttpsRequest(req);
+  const sameSite = secure ? ('none' as const) : ('lax' as const);
+  const partitioned = secure ? true : undefined;
+
   res.cookie(SESSION_COOKIE, accessToken, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite,
     path: '/',
     maxAge: 3600 * 1000,
     secure,
+    partitioned,
   });
   res.cookie(REFRESH_COOKIE, refreshToken, {
     httpOnly: true,
-    sameSite: 'strict',
+    sameSite,
     path: '/api/auth/refresh',
     maxAge: 604800 * 1000,
     secure,
+    partitioned,
   });
 }
 
 function clearSessionCookies(req: Request, res: Response): void {
   const secure = isHttpsRequest(req);
-  res.clearCookie(SESSION_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax', secure });
+  const sameSite = secure ? ('none' as const) : ('lax' as const);
+  const partitioned = secure ? true : undefined;
+
+  res.clearCookie(SESSION_COOKIE, {
+    path: '/',
+    httpOnly: true,
+    sameSite,
+    secure,
+    partitioned,
+  });
   res.clearCookie(REFRESH_COOKIE, {
     path: '/api/auth/refresh',
     httpOnly: true,
-    sameSite: 'strict',
+    sameSite,
     secure,
+    partitioned,
   });
 }
 
@@ -164,6 +271,53 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
+
+  // ── CSRF Origin check for cookie-authenticated browser mutations ──
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const method = req.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+      next();
+      return;
+    }
+
+    const hasAuthCookie = Boolean(req.cookies?.[SESSION_COOKIE] || req.cookies?.[REFRESH_COOKIE]);
+    if (!hasAuthCookie) {
+      next();
+      return;
+    }
+
+    const originHeader = req.get('origin');
+    if (!originHeader) {
+      next();
+      return;
+    }
+
+    const expectedHost = (req.get('x-forwarded-host') || req.get('host') || '')
+      .split(',')[0]
+      ?.trim()
+      .toLowerCase();
+    if (!expectedHost) {
+      next();
+      return;
+    }
+
+    try {
+      const originUrl = new URL(originHeader);
+      if (originUrl.host.toLowerCase() !== expectedHost) {
+        res.status(403).json({
+          ok: false,
+          error: 'طلب غير مصرح به من هذا المصدر.',
+        });
+        return;
+      }
+      next();
+    } catch {
+      res.status(403).json({
+        ok: false,
+        error: 'طلب غير مصرح به من هذا المصدر.',
+      });
+    }
+  });
 
   // ── Route & Path Normalization for Vercel Serverless Only ──
   // On Express + Vite (server.ts), frontend modules (/src/*, /@vite/*, /assets/*)
@@ -249,6 +403,9 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
 
     try {
       const result = await container.authUseCases.register(parsed.data);
+      if (!result.requiresEmailVerification && result.accessToken && result.refreshToken) {
+        setSessionCookies(req, res, result.accessToken, result.refreshToken);
+      }
       await container.auditLogger.recordEvent({
         actorId: result.user.id,
         action: 'auth.register.http',
@@ -316,8 +473,12 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         ok: true,
         data: { user: { ...session.user, role, isAdmin: role === 'admin' || session.user.isAdmin } },
       });
-    } catch {
-      res.status(401).json({ ok: false, error: 'بيانات الدخول غير صحيحة' });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.includes('تأكيد بريدك الإلكتروني')
+          ? err.message
+          : 'بيانات الدخول غير صحيحة';
+      res.status(401).json({ ok: false, error: message });
     }
   });
 
@@ -429,9 +590,23 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     }
     try {
       const appUrl = resolveAppUrl(req);
+      const pkce = createCookieBackedPkceStorage();
       const redirectUrl = await container.authContract.getGoogleAuthUrl(
         `${appUrl}/api/auth/callback`,
+        pkce.storage,
       );
+      const entries = pkce.exportEntries();
+      if (Object.keys(entries).length > 0) {
+        const secure = isHttpsRequest(req);
+        res.cookie(OAUTH_PKCE_COOKIE, signPkcePayload(entries), {
+          httpOnly: true,
+          sameSite: secure ? 'none' : 'lax',
+          path: '/api/auth',
+          maxAge: 600_000,
+          secure,
+          partitioned: secure ? true : undefined,
+        });
+      }
       res.redirect(redirectUrl);
     } catch {
       res.redirect('/login?oauth=error');
@@ -445,23 +620,53 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     }
     try {
       const appUrl = resolveAppUrl(req);
+      const pkce = createCookieBackedPkceStorage();
       const redirectUrl = await container.authContract.getGitHubAuthUrl(
         `${appUrl}/api/auth/callback`,
+        pkce.storage,
       );
+      const entries = pkce.exportEntries();
+      if (Object.keys(entries).length > 0) {
+        const secure = isHttpsRequest(req);
+        res.cookie(OAUTH_PKCE_COOKIE, signPkcePayload(entries), {
+          httpOnly: true,
+          sameSite: secure ? 'none' : 'lax',
+          path: '/api/auth',
+          maxAge: 600_000,
+          secure,
+          partitioned: secure ? true : undefined,
+        });
+      }
       res.redirect(redirectUrl);
     } catch {
       res.redirect('/login?oauth=error');
     }
   });
 
-  app.get('/api/auth/callback', async (req: Request, res: Response) => {
+  async function handleOAuthCallback(req: Request, res: Response): Promise<void> {
+    const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
     const code = typeof req.query.code === 'string' ? req.query.code : '';
-    if (!code || !container.authContract.exchangeOAuthCode) {
+    const secure = isHttpsRequest(req);
+    const rawPkceCookie = req.cookies?.[OAUTH_PKCE_COOKIE] as string | undefined;
+
+    res.clearCookie(OAUTH_PKCE_COOKIE, {
+      path: '/api/auth',
+      httpOnly: true,
+      sameSite: secure ? 'none' : 'lax',
+      secure,
+      partitioned: secure ? true : undefined,
+    });
+
+    if (oauthError || !code || !container.authContract.exchangeOAuthCode) {
       res.redirect('/login?oauth=error');
       return;
     }
+
+    const pkceEntries = verifyPkcePayload(rawPkceCookie);
+    const pkce = createCookieBackedPkceStorage(pkceEntries);
+
     try {
-      const session = await container.authContract.exchangeOAuthCode(code);
+      const session = await container.authContract.exchangeOAuthCode(code, pkce.storage);
       if (session.accessToken && session.refreshToken) {
         setSessionCookies(req, res, session.accessToken, session.refreshToken);
       }
@@ -469,23 +674,14 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     } catch {
       res.redirect('/login?oauth=error');
     }
+  }
+
+  app.get('/api/auth/callback', async (req: Request, res: Response) => {
+    await handleOAuthCallback(req, res);
   });
 
   app.get('/api/auth/google/callback', async (req: Request, res: Response) => {
-    const code = typeof req.query.code === 'string' ? req.query.code : '';
-    if (!code || !container.authContract.exchangeOAuthCode) {
-      res.redirect('/login?oauth=error');
-      return;
-    }
-    try {
-      const session = await container.authContract.exchangeOAuthCode(code);
-      if (session.accessToken && session.refreshToken) {
-        setSessionCookies(req, res, session.accessToken, session.refreshToken);
-      }
-      res.redirect('/settings/profile');
-    } catch {
-      res.redirect('/login?oauth=error');
-    }
+    await handleOAuthCallback(req, res);
   });
 
   app.patch('/api/auth/password', async (req: Request, res: Response) => {

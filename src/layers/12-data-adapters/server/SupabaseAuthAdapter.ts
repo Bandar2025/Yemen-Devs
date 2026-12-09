@@ -1,6 +1,7 @@
 // ==============================================================================
 // Yemen Developers Community — Supabase Server Auth Adapter (Layer 12 Server)
 // Runs ONLY on Express server. Never bundled into browser dist/.
+// Uses user JWTs for RLS-compliant profile access + PKCE storage for OAuth.
 // ==============================================================================
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -9,6 +10,7 @@ import { normalizeUsername } from '../../08-domain';
 import type {
   AuthSessionResult,
   IAuthContract,
+  OAuthPkceStorage,
   RefreshSessionResult,
   RegisterResult,
 } from '../../11-repository-contracts';
@@ -44,12 +46,96 @@ export class SupabaseAuthAdapter implements IAuthContract {
     });
   }
 
-  private async mapUserSession(userId: string, fallbackEmail: string, emailVerified: boolean): Promise<UserSession> {
-    const { data: profile } = await this.serviceClient
+  private createPkceClient(pkceStorage?: OAuthPkceStorage): SupabaseClient {
+    return createClient(this.url, this.anonKey, {
+      auth: {
+        flowType: 'pkce',
+        autoRefreshToken: false,
+        persistSession: Boolean(pkceStorage),
+        detectSessionInUrl: false,
+        storage: pkceStorage,
+      },
+    });
+  }
+
+  private async ensureProfileWithUserClient(
+    userClient: SupabaseClient,
+    userId: string,
+    email: string,
+    userMetadata?: Record<string, unknown>,
+  ) {
+    const rawUsername =
+      (typeof userMetadata?.username === 'string' && userMetadata.username) ||
+      normalizeUsername(email.split('@')[0] || 'yemeni_dev') ||
+      'yemeni_dev';
+    const suffix = userId.replace(/-/g, '').slice(0, 6);
+    const candidateUsername = normalizeUsername(rawUsername) || `dev_${suffix}`;
+    const displayName =
+      (typeof userMetadata?.display_name === 'string' && userMetadata.display_name) ||
+      (typeof userMetadata?.full_name === 'string' && userMetadata.full_name) ||
+      (typeof userMetadata?.name === 'string' && userMetadata.name) ||
+      'مطور يمني';
+
+    // Try exact requested username first, fallback with suffix if already taken
+    const firstAttempt = await userClient
+      .from('profiles')
+      .insert({
+        id: userId,
+        username: candidateUsername.slice(0, 30),
+        display_name: displayName.slice(0, 60),
+        email,
+        is_public: true,
+        is_admin: false,
+      })
+      .select('username, display_name, avatar_url, is_admin, deleted_at')
+      .maybeSingle();
+
+    if (!firstAttempt.error && firstAttempt.data) {
+      return firstAttempt.data;
+    }
+
+    const fallbackUsername = `${candidateUsername.slice(0, 22)}_${suffix}`;
+    const secondAttempt = await userClient
+      .from('profiles')
+      .insert({
+        id: userId,
+        username: fallbackUsername,
+        display_name: displayName.slice(0, 60),
+        email,
+        is_public: true,
+        is_admin: false,
+      })
+      .select('username, display_name, avatar_url, is_admin, deleted_at')
+      .maybeSingle();
+
+    return secondAttempt.data ?? null;
+  }
+
+  private async mapUserSession(
+    userId: string,
+    fallbackEmail: string,
+    emailVerified: boolean,
+    accessToken?: string,
+    userMetadata?: Record<string, unknown>,
+  ): Promise<UserSession> {
+    const readerClient = accessToken
+      ? this.createAnonClient(accessToken)
+      : this.serviceClient;
+
+    let { data: profile } = await readerClient
       .from('profiles')
       .select('username, display_name, avatar_url, is_admin, deleted_at')
       .eq('id', userId)
       .maybeSingle();
+
+    if (!profile && accessToken) {
+      profile = await this.ensureProfileWithUserClient(
+        readerClient,
+        userId,
+        fallbackEmail,
+        userMetadata,
+      );
+    }
 
     if (profile?.deleted_at) {
       throw new Error('بيانات الدخول غير صحيحة');
@@ -57,17 +143,27 @@ export class SupabaseAuthAdapter implements IAuthContract {
 
     let avatarSignedUrl: string | null = null;
     if (profile?.avatar_url) {
-      const { data: signed } = await this.serviceClient.storage
+      const storageClient = accessToken ? readerClient : this.serviceClient;
+      const { data: signed } = await storageClient.storage
         .from('avatars')
         .createSignedUrl(profile.avatar_url, 3600);
       avatarSignedUrl = signed?.signedUrl ?? null;
     }
 
+    const metaDisplayName =
+      (typeof userMetadata?.display_name === 'string' && userMetadata.display_name) ||
+      (typeof userMetadata?.full_name === 'string' && userMetadata.full_name) ||
+      (typeof userMetadata?.name === 'string' && userMetadata.name);
+
     return {
       id: userId,
       email: fallbackEmail,
-      username: profile?.username ?? normalizeUsername(fallbackEmail.split('@')[0] || 'dev'),
-      displayName: profile?.display_name ?? 'مطور يمني',
+      username:
+        profile?.username ??
+        (typeof userMetadata?.username === 'string'
+          ? normalizeUsername(userMetadata.username)
+          : normalizeUsername(fallbackEmail.split('@')[0] || 'dev')),
+      displayName: profile?.display_name ?? metaDisplayName ?? 'مطور يمني',
       avatarUrl: avatarSignedUrl,
       isAdmin: Boolean(profile?.is_admin),
       emailVerified,
@@ -106,10 +202,23 @@ export class SupabaseAuthAdapter implements IAuthContract {
     });
 
     if (error || !signUpData.user) {
+      const msg = error?.message?.toLowerCase() ?? '';
+      if (msg.includes('already') || msg.includes('registered')) {
+        throw new Error('البريد الإلكتروني مستخدم بالفعل. يمكنك تسجيل الدخول مباشرة.');
+      }
+      if (msg.includes('rate limit') || error?.status === 429) {
+        throw new Error('تم إرسال عدد كبير من الطلبات. يرجى الانتظار قليلاً ثم المحاولة.');
+      }
       throw new Error('تعذر إتمام التسجيل. تحقق من البيانات المدخلة.');
     }
 
-    const { error: profileError } = await this.serviceClient.from('profiles').insert({
+    // Prefer the authenticated user session client when auto-confirm returns a session;
+    // otherwise attempt serviceClient insert, gracefully deferring if service_role is absent.
+    const profileWriter = signUpData.session?.access_token
+      ? this.createAnonClient(signUpData.session.access_token)
+      : this.serviceClient;
+
+    const { error: profileError } = await profileWriter.from('profiles').insert({
       id: signUpData.user.id,
       username: normalizedUsername,
       display_name: data.displayName,
@@ -119,8 +228,22 @@ export class SupabaseAuthAdapter implements IAuthContract {
     });
 
     if (profileError) {
-      await this.serviceClient.auth.admin.deleteUser(signUpData.user.id);
-      throw new Error('تعذر إنشاء الملف الشخصي، ربما اسم المستخدم مستخدم بالفعل.');
+      const isUniqueViolation = profileError.code === '23505';
+      const isRlsWithoutServiceRole =
+        !signUpData.session?.access_token &&
+        (profileError.code === '42501' ||
+          profileError.message.toLowerCase().includes('row-level security'));
+
+      if (isUniqueViolation) {
+        await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
+        throw new Error('اسم المستخدم مستخدم بالفعل');
+      }
+
+      if (!isRlsWithoutServiceRole) {
+        await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
+        throw new Error('تعذر إنشاء الملف الشخصي، ربما اسم المستخدم مستخدم بالفعل.');
+      }
+      // If email verification is required and service_role isn't set, profile is hydrated on first verified login.
     }
 
     return {
@@ -147,17 +270,23 @@ export class SupabaseAuthAdapter implements IAuthContract {
     });
 
     if (error || !signInData.session || !signInData.user) {
+      const msg = error?.message?.toLowerCase() ?? '';
+      if (msg.includes('email not confirmed')) {
+        throw new Error('يرجى تأكيد بريدك الإلكتروني عبر الرابط المرسل إليك قبل تسجيل الدخول.');
+      }
       throw new Error('بيانات الدخول غير صحيحة');
     }
 
     if (!signInData.user.email_confirmed_at) {
-      throw new Error('بيانات الدخول غير صحيحة');
+      throw new Error('يرجى تأكيد بريدك الإلكتروني عبر الرابط المرسل إليك قبل تسجيل الدخول.');
     }
 
     const user = await this.mapUserSession(
       signInData.user.id,
       signInData.user.email ?? data.email,
       true,
+      signInData.session.access_token,
+      signInData.user.user_metadata as Record<string, unknown> | undefined,
     );
 
     return {
@@ -195,6 +324,8 @@ export class SupabaseAuthAdapter implements IAuthContract {
         data.user.id,
         data.user.email ?? '',
         Boolean(data.user.email_confirmed_at),
+        accessToken,
+        data.user.user_metadata as Record<string, unknown> | undefined,
       );
     } catch {
       return null;
@@ -204,10 +335,8 @@ export class SupabaseAuthAdapter implements IAuthContract {
   async logout(accessToken?: string): Promise<void> {
     if (!accessToken) return;
     const client = this.createAnonClient(accessToken);
-    const { data } = await client.auth.getUser(accessToken);
-    if (data.user) {
-      await this.serviceClient.auth.admin.signOut(accessToken);
-    }
+    await client.auth.signOut().catch(() => undefined);
+    await this.serviceClient.auth.admin.signOut(accessToken).catch(() => undefined);
   }
 
   async requestPasswordReset(email: string): Promise<{ message: string }> {
@@ -250,11 +379,14 @@ export class SupabaseAuthAdapter implements IAuthContract {
     return { verified: true };
   }
 
-  async getGoogleAuthUrl(redirectTo: string): Promise<string> {
-    const client = this.createAnonClient();
+  async getGoogleAuthUrl(
+    redirectTo: string,
+    pkceStorage?: OAuthPkceStorage,
+  ): Promise<string> {
+    const client = this.createPkceClient(pkceStorage);
     const { data, error } = await client.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo },
+      options: { redirectTo, skipBrowserRedirect: true },
     });
     if (error || !data.url) {
       throw new Error('تعذر بدء تسجيل الدخول عبر Google');
@@ -262,11 +394,14 @@ export class SupabaseAuthAdapter implements IAuthContract {
     return data.url;
   }
 
-  async getGitHubAuthUrl(redirectTo: string): Promise<string> {
-    const client = this.createAnonClient();
+  async getGitHubAuthUrl(
+    redirectTo: string,
+    pkceStorage?: OAuthPkceStorage,
+  ): Promise<string> {
+    const client = this.createPkceClient(pkceStorage);
     const { data, error } = await client.auth.signInWithOAuth({
       provider: 'github',
-      options: { redirectTo },
+      options: { redirectTo, skipBrowserRedirect: true },
     });
     if (error || !data.url) {
       throw new Error('تعذر بدء تسجيل الدخول عبر GitHub');
@@ -274,40 +409,25 @@ export class SupabaseAuthAdapter implements IAuthContract {
     return data.url;
   }
 
-  async exchangeOAuthCode(code: string): Promise<AuthSessionResult> {
-    const client = this.createAnonClient();
+  async exchangeOAuthCode(
+    code: string,
+    pkceStorage?: OAuthPkceStorage,
+  ): Promise<AuthSessionResult> {
+    const client = this.createPkceClient(pkceStorage);
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error || !data.session || !data.user) {
       throw new Error('فشل التحقق من جلسة OAuth');
     }
 
     const email = data.user.email ?? '';
-    const { data: existingProfile } = await this.serviceClient
-      .from('profiles')
-      .select('id')
-      .eq('id', data.user.id)
-      .maybeSingle();
+    const user = await this.mapUserSession(
+      data.user.id,
+      email,
+      true,
+      data.session.access_token,
+      data.user.user_metadata as Record<string, unknown> | undefined,
+    );
 
-    if (!existingProfile) {
-      const base = normalizeUsername(email.split('@')[0] || 'yemeni_dev') || 'yemeni_dev';
-      const suffix = data.user.id.slice(0, 6);
-      const username = `${base.slice(0, 22)}_${suffix}`;
-      const displayName =
-        (data.user.user_metadata?.full_name as string | undefined) ||
-        (data.user.user_metadata?.name as string | undefined) ||
-        'مطور يمني';
-
-      await this.serviceClient.from('profiles').insert({
-        id: data.user.id,
-        username,
-        display_name: displayName.slice(0, 60),
-        email,
-        is_public: true,
-        is_admin: false,
-      });
-    }
-
-    const user = await this.mapUserSession(data.user.id, email, true);
     return {
       user,
       accessToken: data.session.access_token,
@@ -332,11 +452,15 @@ export class SupabaseAuthAdapter implements IAuthContract {
     if (signInErr) {
       throw new Error('كلمة المرور الحالية غير صحيحة');
     }
-    const { error } = await this.serviceClient.auth.admin.updateUserById(current.id, {
-      password: newPassword,
-    });
-    if (error) {
-      throw new Error('تعذر تحديث كلمة المرور');
+    const userClient = this.createAnonClient(accessToken);
+    const { error: userUpdateErr } = await userClient.auth.updateUser({ password: newPassword });
+    if (userUpdateErr) {
+      const { error } = await this.serviceClient.auth.admin.updateUserById(current.id, {
+        password: newPassword,
+      });
+      if (error) {
+        throw new Error('تعذر تحديث كلمة المرور');
+      }
     }
   }
 

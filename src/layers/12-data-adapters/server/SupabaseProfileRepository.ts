@@ -47,10 +47,16 @@ export class SupabaseProfileRepository implements IProfileRepository {
     });
   }
 
-  private async toDomainProfile(row: ProfileRow, includeEmail: boolean): Promise<UserProfile> {
+  private async toDomainProfile(
+    row: ProfileRow,
+    includeEmail: boolean,
+    accessToken?: string,
+  ): Promise<UserProfile> {
     let resolvedAvatar: string | null = null;
     if (row.avatar_url) {
-      const { data: signed } = await this.serviceClient.storage
+      const storageClient =
+        includeEmail && accessToken ? this.createUserClient(accessToken) : this.serviceClient;
+      const { data: signed } = await storageClient.storage
         .from('avatars')
         .createSignedUrl(row.avatar_url, 3600);
       resolvedAvatar = signed?.signedUrl ?? null;
@@ -97,7 +103,7 @@ export class SupabaseProfileRepository implements IProfileRepository {
 
     const row = data as ProfileRow;
     const isOwner = viewerId !== null && viewerId === row.id;
-    return this.toDomainProfile(row, isOwner);
+    return this.toDomainProfile(row, isOwner, isOwner ? accessToken : undefined);
   }
 
   async getById(userId: string, accessToken?: string): Promise<UserProfile | null> {
@@ -122,7 +128,8 @@ export class SupabaseProfileRepository implements IProfileRepository {
     }
 
     const row = data as ProfileRow;
-    return this.toDomainProfile(row, viewerId === row.id);
+    const isOwner = viewerId === row.id;
+    return this.toDomainProfile(row, isOwner, isOwner ? accessToken : undefined);
   }
 
   async searchProfiles(

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface IconProps {
   readonly className?: string;
@@ -59,15 +59,29 @@ export const SocialAuthButtons: React.FC<SocialAuthButtonsProps> = ({
   pendingProvider = null,
   onProviderClick,
 }) => {
+  const [isInIframe, setIsInIframe] = useState(false);
+
+  useEffect(() => {
+    try {
+      setIsInIframe(window.self !== window.top);
+    } catch {
+      setIsInIframe(true);
+    }
+  }, []);
+
   const isSignUp = mode === 'signup';
   const googleBusy = pendingProvider === 'google';
   const githubBusy = pendingProvider === 'github';
+  const linkProps = isInIframe ? { target: '_blank', rel: 'noopener noreferrer' } : {};
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
       <a
         href="/api/auth/google"
-        onClick={() => onProviderClick?.('google')}
+        {...linkProps}
+        onClick={() => {
+          if (!isInIframe) onProviderClick?.('google');
+        }}
         aria-busy={googleBusy || undefined}
         className={`group min-h-[46px] px-4 py-2.5 rounded-xl border bg-[var(--ydc-surface)] text-[var(--ydc-text)] transition-all duration-150 inline-flex items-center justify-center gap-2.5 text-xs sm:text-sm font-semibold shadow-xs cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14b8a6] ${
           googleBusy
@@ -92,7 +106,10 @@ export const SocialAuthButtons: React.FC<SocialAuthButtonsProps> = ({
 
       <a
         href="/api/auth/github"
-        onClick={() => onProviderClick?.('github')}
+        {...linkProps}
+        onClick={() => {
+          if (!isInIframe) onProviderClick?.('github');
+        }}
         aria-busy={githubBusy || undefined}
         className={`group min-h-[46px] px-4 py-2.5 rounded-xl border bg-[var(--ydc-surface)] text-[var(--ydc-text)] transition-all duration-150 inline-flex items-center justify-center gap-2.5 text-xs sm:text-sm font-semibold shadow-xs cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d97706] ${
           githubBusy

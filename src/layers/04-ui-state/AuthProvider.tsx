@@ -92,6 +92,28 @@ export const AuthProvider: React.FC<{
     void loadSessionAndProfile();
   }, [loadSessionAndProfile]);
 
+  useEffect(() => {
+    if (session.loading || session.isAuthenticated) {
+      return;
+    }
+
+    let lastSyncAt = 0;
+    const handleFocusSync = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastSyncAt < 2000) return;
+      lastSyncAt = now;
+      void loadSessionAndProfile();
+    };
+
+    window.addEventListener('focus', handleFocusSync);
+    document.addEventListener('visibilitychange', handleFocusSync);
+    return () => {
+      window.removeEventListener('focus', handleFocusSync);
+      document.removeEventListener('visibilitychange', handleFocusSync);
+    };
+  }, [loadSessionAndProfile, session.isAuthenticated, session.loading]);
+
   const runWithSessionRetry = useCallback(
     async <T,>(action: () => Promise<T>): Promise<T> => {
       try {
@@ -124,6 +146,9 @@ export const AuthProvider: React.FC<{
       setAuthError(null);
       try {
         const result = await authUseCases.register(input);
+        if (!result.requiresEmailVerification) {
+          await loadSessionAndProfile();
+        }
         return {
           requiresEmailVerification: result.requiresEmailVerification,
           demoVerificationToken: result.demoVerificationToken,
@@ -134,7 +159,7 @@ export const AuthProvider: React.FC<{
         throw new Error(msg, { cause: err });
       }
     },
-    [authUseCases],
+    [authUseCases, loadSessionAndProfile],
   );
 
   const verifyEmail = useCallback(

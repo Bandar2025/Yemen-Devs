@@ -71,6 +71,10 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigatePath }) =>
     setSubmitting(true);
     try {
       const result = await register(candidate);
+      if (!result.requiresEmailVerification) {
+        onNavigatePath('/settings/profile');
+        return;
+      }
       const query = result.demoVerificationToken
         ? `?token=${encodeURIComponent(result.demoVerificationToken)}`
         : '';

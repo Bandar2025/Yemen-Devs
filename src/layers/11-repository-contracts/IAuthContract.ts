@@ -24,6 +24,12 @@ export interface RefreshSessionResult {
   readonly refreshToken?: string;
 }
 
+export interface OAuthPkceStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
 export interface IAuthContract {
   register(data: {
     email: string;
@@ -38,9 +44,9 @@ export interface IAuthContract {
   requestPasswordReset(email: string): Promise<{ message: string; demoResetToken?: string }>;
   confirmPasswordReset(token: string, newPassword: string): Promise<void>;
   verifyEmail(token: string): Promise<{ verified: boolean }>;
-  getGoogleAuthUrl?(redirectTo: string): Promise<string>;
-  getGitHubAuthUrl?(redirectTo: string): Promise<string>;
-  exchangeOAuthCode?(code: string): Promise<AuthSessionResult>;
+  getGoogleAuthUrl?(redirectTo: string, pkceStorage?: OAuthPkceStorage): Promise<string>;
+  getGitHubAuthUrl?(redirectTo: string, pkceStorage?: OAuthPkceStorage): Promise<string>;
+  exchangeOAuthCode?(code: string, pkceStorage?: OAuthPkceStorage): Promise<AuthSessionResult>;
   changePassword?(
     currentPassword: string,
     newPassword: string,
