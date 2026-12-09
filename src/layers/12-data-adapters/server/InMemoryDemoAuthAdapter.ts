@@ -549,6 +549,16 @@ export class InMemoryDemoAuthAdapter
     return this.toUserProfile(account, viewer?.id === account.id);
   }
 
+  async listPublicProfiles(
+    limit = 24,
+    offset = 0,
+  ): Promise<readonly UserProfile[]> {
+    const items = [...this.accounts.values()]
+      .filter((a) => a.deletedAt === null && a.isPublic)
+      .slice(offset, offset + limit);
+    return items.map((a) => this.toUserProfile(a, false));
+  }
+
   async searchProfiles(query: string, limit = 8): Promise<readonly UserProfile[]> {
     const needle = query.trim().toLowerCase();
     if (!needle) return [];

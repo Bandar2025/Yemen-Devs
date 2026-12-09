@@ -46,7 +46,7 @@ export function createAdminMiddlewares(deps: AdminMiddlewareDeps) {
       return null;
     }
 
-    const liveRole = await deps.adminRepository.getRoleByUserId(user.id);
+    const liveRole = await deps.adminRepository.getRoleByUserId(user.id, accessToken);
     const enriched: AdminAuthenticatedUser = {
       ...user,
       role: liveRole,

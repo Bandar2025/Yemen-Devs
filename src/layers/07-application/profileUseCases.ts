@@ -54,6 +54,17 @@ export class ProfileUseCases {
     return this.profiles.searchProfiles(cleaned, limit, accessToken);
   }
 
+  async listPublicProfiles(
+    limit = 24,
+    offset = 0,
+    accessToken?: string,
+  ): Promise<readonly UserProfile[]> {
+    if (!this.profiles.listPublicProfiles) return [];
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const safeOffset = Math.max(offset, 0);
+    return this.profiles.listPublicProfiles(safeLimit, safeOffset, accessToken);
+  }
+
   async updateProfile(
     userId: string,
     payload: ProfileUpdatePayload,

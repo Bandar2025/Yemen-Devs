@@ -67,6 +67,12 @@ function isMissingRelationError(error: { code?: string; message?: string } | nul
   );
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string): boolean {
+  return UUID_REGEX.test(value);
+}
+
 function toTagSlug(raw: string): string {
   return raw
     .trim()
@@ -140,7 +146,7 @@ export class SupabasePostRepository implements IPostContract {
         id: p.id,
         displayName: p.display_name || p.username || 'مطور في المجتمع',
         username: p.username || 'developer',
-        avatarUrl: p.avatar_url ?? undefined,
+        avatarUrl: p.avatar_url && /^https?:\/\//i.test(p.avatar_url) ? p.avatar_url : undefined,
         roleTitleAr: p.role === 'admin' ? 'مدير المنصة' : p.role === 'moderator' ? 'مشرف تقني' : 'مطور برمجيات',
         roleTitleEn: p.role === 'admin' ? 'Platform Admin' : p.role === 'moderator' ? 'Moderator' : 'Software Developer',
       });
@@ -208,11 +214,47 @@ export class SupabasePostRepository implements IPostContract {
     const client = this.createUserClient(accessToken);
     const viewerId = await this.resolveCurrentUserId(client, accessToken);
 
+    let taggedPostIds: string[] | null = null;
+    if (query.tag?.trim()) {
+      const slug = toTagSlug(query.tag);
+      if (!slug) {
+        return { items: [], total: 0, hasMore: false, nextOffset: offset };
+      }
+      const { data: tagRows, error: tagErr } = await client
+        .from('tags')
+        .select('id')
+        .eq('slug', slug);
+      if (tagErr) {
+        if (isMissingRelationError(tagErr)) {
+          return { items: [], total: 0, hasMore: false, nextOffset: offset };
+        }
+        throw new Error('تعذر تصفية المنشورات حسب الوسم.');
+      }
+      const tagIds = ((tagRows ?? []) as Array<{ id: string }>).map((t) => t.id);
+      if (tagIds.length === 0) {
+        return { items: [], total: 0, hasMore: false, nextOffset: offset };
+      }
+      const { data: postTagRows } = await client
+        .from('post_tags')
+        .select('post_id')
+        .in('tag_id', tagIds);
+      taggedPostIds = Array.from(
+        new Set(((postTagRows ?? []) as Array<{ post_id: string }>).map((pt) => pt.post_id)),
+      );
+      if (taggedPostIds.length === 0) {
+        return { items: [], total: 0, hasMore: false, nextOffset: offset };
+      }
+    }
+
     let builder = client
       .from('posts')
       .select('*', { count: 'exact' })
       .is('deleted_at', null)
       .eq('status', 'published');
+
+    if (taggedPostIds) {
+      builder = builder.in('id', taggedPostIds);
+    }
 
     if (query.type) {
       builder = builder.eq('type', query.type);
@@ -239,18 +281,13 @@ export class SupabasePostRepository implements IPostContract {
     const rows = (data ?? []) as PostRow[];
     let items = await this.hydratePosts(client, rows, viewerId);
 
-    if (query.tag?.trim()) {
-      const needle = query.tag.trim().toLowerCase();
-      items = items.filter((item) => item.tags.some((t) => t.toLowerCase() === needle));
-    }
-
     if (query.tab === 'active') {
       items = [...items].sort(
         (a, b) => (b.likesCount + b.commentsCount * 2) - (a.likesCount + a.commentsCount * 2),
       );
     }
 
-    const total = query.tag?.trim() ? items.length : (count ?? items.length);
+    const total = count ?? items.length;
     const nextOffset = offset + rows.length;
     const hasMore = nextOffset < total;
 
@@ -290,6 +327,7 @@ export class SupabasePostRepository implements IPostContract {
   }
 
   async getPostById(id: string, accessToken?: string): Promise<Post | null> {
+    if (!isUuid(id)) return null;
     const client = this.createUserClient(accessToken);
     const viewerId = await this.resolveCurrentUserId(client, accessToken);
     const { data, error } = await client
@@ -396,6 +434,9 @@ export class SupabasePostRepository implements IPostContract {
     if (!accessToken) {
       throw new Error('غير مصرح');
     }
+    if (!isUuid(id)) {
+      throw new Error('معرّف المنشور غير صالح.');
+    }
     const client = this.createUserClient(accessToken);
     const viewerId = await this.resolveCurrentUserId(client, accessToken);
     if (!viewerId) {
@@ -433,6 +474,9 @@ export class SupabasePostRepository implements IPostContract {
   async deletePost(id: string, accessToken?: string): Promise<boolean> {
     if (!accessToken) {
       throw new Error('غير مصرح');
+    }
+    if (!isUuid(id)) {
+      return false;
     }
     const client = this.createUserClient(accessToken);
     const { count, error } = await client

@@ -79,11 +79,25 @@ interface AuditRow {
 }
 
 export class SupabaseAdminRepository implements IAdminRepository {
+  private readonly url: string;
+  private readonly anonKey?: string;
   private readonly serviceClient: SupabaseClient;
 
-  constructor(config: Pick<SupabaseAdapterConfig, 'url' | 'serviceRoleKey'>) {
+  constructor(
+    config: Pick<SupabaseAdapterConfig, 'url' | 'serviceRoleKey'> & { readonly anonKey?: string },
+  ) {
+    this.url = config.url;
+    this.anonKey = config.anonKey;
     this.serviceClient = createClient(config.url, config.serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
+    });
+  }
+
+  private createUserClient(accessToken: string): SupabaseClient | null {
+    if (!this.anonKey) return null;
+    return createClient(this.url, this.anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: { headers: { Authorization: `Bearer ${accessToken}` } },
     });
   }
 
@@ -138,37 +152,56 @@ export class SupabaseAdminRepository implements IAdminRepository {
     };
   }
 
-  async getRoleByUserId(userId: string): Promise<UserRole> {
-    const withRole = await this.serviceClient
-      .from('profiles')
-      .select('role, is_admin, deleted_at, suspended_until')
-      .eq('id', userId)
-      .maybeSingle();
+  async getRoleByUserId(userId: string, accessToken?: string): Promise<UserRole> {
+    const readWithClient = async (client: SupabaseClient): Promise<UserRole | null> => {
+      const withRole = await client
+        .from('profiles')
+        .select('role, is_admin, deleted_at, suspended_until')
+        .eq('id', userId)
+        .maybeSingle();
 
-    if (!withRole.error && withRole.data) {
-      if (withRole.data.deleted_at) return 'user';
-      if (
-        withRole.data.suspended_until &&
-        new Date(withRole.data.suspended_until).getTime() > Date.now()
-      ) {
-        return 'user';
+      if (!withRole.error && withRole.data) {
+        if (withRole.data.deleted_at) return 'user';
+        if (
+          withRole.data.suspended_until &&
+          new Date(withRole.data.suspended_until).getTime() > Date.now()
+        ) {
+          return 'user';
+        }
+        return resolveEffectiveRole(
+          withRole.data.role as UserRole | undefined,
+          Boolean(withRole.data.is_admin),
+        );
       }
-      return resolveEffectiveRole(
-        withRole.data.role as UserRole | undefined,
-        Boolean(withRole.data.is_admin),
-      );
+
+      // Graceful fallback if remote Supabase hasn't run role migration yet
+      const legacy = await client
+        .from('profiles')
+        .select('is_admin, deleted_at')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (legacy.data && !legacy.data.deleted_at) {
+        return legacy.data.is_admin ? 'admin' : 'user';
+      }
+      return null;
+    };
+
+    const viaService = await readWithClient(this.serviceClient);
+    if (viaService !== null) {
+      return viaService;
     }
 
-    // Graceful fallback if remote Supabase hasn't run role migration yet
-    const legacy = await this.serviceClient
-      .from('profiles')
-      .select('is_admin, deleted_at')
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (legacy.data && !legacy.data.deleted_at) {
-      return legacy.data.is_admin ? 'admin' : 'user';
+    if (accessToken) {
+      const userClient = this.createUserClient(accessToken);
+      if (userClient) {
+        const viaUser = await readWithClient(userClient);
+        if (viaUser !== null) {
+          return viaUser;
+        }
+      }
     }
+
     return 'user';
   }
 

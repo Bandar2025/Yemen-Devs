@@ -12,6 +12,8 @@ import type {
 import type { IReactionContract } from '../../11-repository-contracts';
 import type { SupabaseAdapterConfig } from './SupabaseAuthAdapter';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export class SupabaseReactionRepository implements IReactionContract {
   private readonly url: string;
   private readonly anonKey: string;
@@ -46,6 +48,9 @@ export class SupabaseReactionRepository implements IReactionContract {
     payload: ToggleReactionPayload,
     accessToken?: string,
   ): Promise<ReactionToggleResult> {
+    if (!UUID_REGEX.test(payload.targetId)) {
+      throw new Error('معرّف العنصر غير صالح لتسجيل التفاعل.');
+    }
     const client = this.createUserClient(accessToken);
     const userId = await this.resolveUserId(client, accessToken);
 
@@ -75,6 +80,9 @@ export class SupabaseReactionRepository implements IReactionContract {
     payload: ToggleReactionPayload,
     accessToken?: string,
   ): Promise<ReactionToggleResult> {
+    if (!UUID_REGEX.test(payload.targetId)) {
+      throw new Error('معرّف العنصر غير صالح لإزالة التفاعل.');
+    }
     const client = this.createUserClient(accessToken);
     const userId = await this.resolveUserId(client, accessToken);
 
@@ -102,6 +110,9 @@ export class SupabaseReactionRepository implements IReactionContract {
     payload: ToggleReactionPayload,
     accessToken?: string,
   ): Promise<ReactionToggleResult> {
+    if (!UUID_REGEX.test(payload.targetId)) {
+      throw new Error('معرّف العنصر غير صالح.');
+    }
     const client = this.createUserClient(accessToken);
     const userId = await this.resolveUserId(client, accessToken);
 

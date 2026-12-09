@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/**', 'dist/**', '.aistudio/**'],
+    ignores: ['node_modules/**', 'dist/**', '.aistudio/**', 'api/index.js'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

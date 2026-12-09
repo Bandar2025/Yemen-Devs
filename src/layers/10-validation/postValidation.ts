@@ -95,6 +95,11 @@ export const reactionMutationSchema = z.object({
   kind: reactionKindSchema,
 });
 
+export const safeResourceIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{1,140}$/, 'معرّف العنصر غير صالح.');
+
 export function parseTags(tagsRaw: string): readonly string[] {
   return tagsRaw
     .split(/[,،\s]+/)

@@ -28,12 +28,14 @@ import {
   notificationIdSchema,
   postListQuerySchema,
   profileUpdateSchema,
+  publicProfilesListQuerySchema,
   reactionMutationSchema,
   registerSchema,
   reportCreateSchema,
   reportResolutionSchema,
   resetConfirmSchema,
   resetRequestSchema,
+  safeResourceIdSchema,
   stackCreateSchema,
   updatePostSchema,
   userRoleSchema,
@@ -330,7 +332,12 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         (req.headers['x-forwarded-uri'] as string) ||
         (req.headers['x-invoke-path'] as string);
 
-      if (originalHeaderUrl && originalHeaderUrl !== '/api/index' && originalHeaderUrl !== '/api') {
+      if (
+        originalHeaderUrl &&
+        originalHeaderUrl !== '/api/index' &&
+        originalHeaderUrl !== '/api/index.js' &&
+        originalHeaderUrl !== '/api'
+      ) {
         req.url = originalHeaderUrl;
       }
 
@@ -461,7 +468,7 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         setSessionCookies(req, res, session.accessToken, session.refreshToken);
       }
       const role = await container.adminRepository
-        .getRoleByUserId(session.user.id)
+        .getRoleByUserId(session.user.id, session.accessToken)
         .catch(() => (session.user.isAdmin ? ('admin' as const) : ('user' as const)));
       await container.auditLogger.recordEvent({
         actorId: session.user.id,
@@ -524,7 +531,7 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         return;
       }
       const role = await container.adminRepository
-        .getRoleByUserId(user.id)
+        .getRoleByUserId(user.id, accessToken)
         .catch(() => (user.isAdmin ? ('admin' as const) : ('user' as const)));
       res.json({
         ok: true,
@@ -799,6 +806,32 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
       return;
     }
     res.json({ ok: true, data: profile });
+  });
+
+  app.get('/api/profiles', async (req: Request, res: Response) => {
+    const parsed = publicProfilesListQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'معايير جلب الأعضاء غير صالحة.',
+      });
+      return;
+    }
+
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    try {
+      const items = await container.profileUseCases.listPublicProfiles(
+        parsed.data.limit,
+        parsed.data.offset,
+        accessToken,
+      );
+      res.json({ ok: true, data: { items } });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر جلب قائمة الأعضاء.',
+      });
+    }
   });
 
   app.get('/api/profiles/search', async (req: Request, res: Response) => {
@@ -1529,7 +1562,36 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     }
   });
 
+  app.get('/api/posts/:id', async (req: Request, res: Response) => {
+    const idParsed = safeResourceIdSchema.safeParse(req.params.id);
+    if (!idParsed.success) {
+      res.status(400).json({ ok: false, error: 'معرّف المنشور غير صالح.' });
+      return;
+    }
+
+    const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    try {
+      const post = await container.forumUseCases.getPostById(idParsed.data, accessToken);
+      if (!post) {
+        res.status(404).json({ ok: false, error: 'المنشور غير موجود' });
+        return;
+      }
+      res.json({ ok: true, data: post });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر جلب المنشور.',
+      });
+    }
+  });
+
   app.patch('/api/posts/:id', requireAuth, async (req: AdminRequest, res: Response) => {
+    const idParsed = safeResourceIdSchema.safeParse(req.params.id);
+    if (!idParsed.success) {
+      res.status(400).json({ ok: false, error: 'معرّف المنشور غير صالح.' });
+      return;
+    }
+
     const parsed = updatePostSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -1542,7 +1604,7 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
     try {
       const updated = await container.forumUseCases.updatePost(
-        String(req.params.id),
+        idParsed.data,
         parsed.data,
         accessToken,
       );
@@ -1555,10 +1617,16 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
   });
 
   app.delete('/api/posts/:id', requireAuth, async (req: AdminRequest, res: Response) => {
+    const idParsed = safeResourceIdSchema.safeParse(req.params.id);
+    if (!idParsed.success) {
+      res.status(400).json({ ok: false, error: 'معرّف المنشور غير صالح.' });
+      return;
+    }
+
     const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
     try {
       const deleted = await container.forumUseCases.deletePost(
-        String(req.params.id),
+        idParsed.data,
         accessToken,
       );
       if (!deleted) {
@@ -1574,10 +1642,16 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
   });
 
   app.get('/api/posts/:id/comments', async (req: Request, res: Response) => {
+    const idParsed = safeResourceIdSchema.safeParse(req.params.id);
+    if (!idParsed.success) {
+      res.status(400).json({ ok: false, error: 'معرّف المنشور غير صالح.' });
+      return;
+    }
+
     const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
     try {
       const items = await container.forumUseCases.listComments(
-        String(req.params.id),
+        idParsed.data,
         accessToken,
       );
       res.json({ ok: true, data: items });
@@ -1590,6 +1664,12 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
   });
 
   app.post('/api/posts/:id/comments', requireAuth, async (req: AdminRequest, res: Response) => {
+    const idParsed = safeResourceIdSchema.safeParse(req.params.id);
+    if (!idParsed.success) {
+      res.status(400).json({ ok: false, error: 'معرّف المنشور غير صالح.' });
+      return;
+    }
+
     const limitCheck = rateLimiter.consume(`forum:comment:${req.adminUser!.id}`, 60, 3_600_000);
     if (!limitCheck.allowed) {
       res.setHeader('Retry-After', String(limitCheck.retryAfterSec));
@@ -1612,7 +1692,7 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
     try {
       const created = await container.forumUseCases.createComment(
-        String(req.params.id),
+        idParsed.data,
         parsed.data,
         accessToken,
       );
@@ -1626,10 +1706,16 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
   });
 
   app.delete('/api/comments/:id', requireAuth, async (req: AdminRequest, res: Response) => {
+    const idParsed = safeResourceIdSchema.safeParse(req.params.id);
+    if (!idParsed.success) {
+      res.status(400).json({ ok: false, error: 'معرّف التعليق غير صالح.' });
+      return;
+    }
+
     const accessToken = req.cookies?.[SESSION_COOKIE] as string | undefined;
     try {
       const deleted = await container.forumUseCases.deleteComment(
-        String(req.params.id),
+        idParsed.data,
         accessToken,
       );
       if (!deleted) {

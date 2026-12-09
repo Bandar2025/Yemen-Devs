@@ -31,6 +31,12 @@ interface ReactionRow {
   profile_id: string;
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string): boolean {
+  return UUID_REGEX.test(value);
+}
+
 function isMissingRelationError(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
   return (
@@ -86,7 +92,7 @@ export class SupabaseCommentRepository implements ICommentContract {
         id: p.id,
         displayName: p.display_name || p.username || 'مطور في المجتمع',
         username: p.username || 'developer',
-        avatarUrl: p.avatar_url ?? undefined,
+        avatarUrl: p.avatar_url && /^https?:\/\//i.test(p.avatar_url) ? p.avatar_url : undefined,
         roleTitleAr: p.role === 'admin' ? 'مدير المنصة' : p.role === 'moderator' ? 'مشرف تقني' : 'مطور برمجيات',
         roleTitleEn: p.role === 'admin' ? 'Platform Admin' : p.role === 'moderator' ? 'Moderator' : 'Software Developer',
       });
@@ -116,6 +122,9 @@ export class SupabaseCommentRepository implements ICommentContract {
   }
 
   async listCommentsByPostId(postId: string, accessToken?: string): Promise<readonly Comment[]> {
+    if (!isUuid(postId)) {
+      return [];
+    }
     const client = this.createUserClient(accessToken);
     let viewerId: string | null = null;
     if (accessToken) {
@@ -146,6 +155,9 @@ export class SupabaseCommentRepository implements ICommentContract {
     if (!accessToken) {
       throw new Error('يرجى تسجيل الدخول لإضافة تعليق.');
     }
+    if (!isUuid(postId)) {
+      throw new Error('معرّف المنشور غير صالح للتعليق في قاعدة البيانات.');
+    }
     const client = this.createUserClient(accessToken);
     const { data: userData } = await client.auth.getUser(accessToken);
     const authorId = userData.user?.id;
@@ -174,6 +186,9 @@ export class SupabaseCommentRepository implements ICommentContract {
   async deleteComment(commentId: string, accessToken?: string): Promise<boolean> {
     if (!accessToken) {
       throw new Error('غير مصرح');
+    }
+    if (!isUuid(commentId)) {
+      return false;
     }
     const client = this.createUserClient(accessToken);
     const { count, error } = await client

@@ -25,7 +25,7 @@ export interface AdminReportsFilter {
 }
 
 export interface IAdminRepository {
-  getRoleByUserId(userId: string): Promise<UserRole>;
+  getRoleByUserId(userId: string, accessToken?: string): Promise<UserRole>;
   getStats(): Promise<AdminStats>;
   listUsers(filter?: AdminUsersFilter): Promise<readonly AdminUser[]>;
   updateUserRole(userId: string, role: UserRole): Promise<AdminUser>;

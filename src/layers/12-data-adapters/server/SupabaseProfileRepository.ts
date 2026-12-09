@@ -4,9 +4,12 @@
 // ==============================================================================
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { ProfileUpdatePayload, UserProfile } from '../../08-domain';
+import type { ProfileUpdatePayload, UserProfile, UserRole } from '../../08-domain';
+import { resolveEffectiveRole } from '../../08-domain';
 import type { AvatarBinaryPayload, IProfileRepository } from '../../11-repository-contracts';
 import type { SupabaseAdapterConfig } from './SupabaseAuthAdapter';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 interface ProfileRow {
   id: string;
@@ -21,9 +24,16 @@ interface ProfileRow {
   linkedin_url: string | null;
   is_public: boolean;
   is_admin: boolean;
+  role?: UserRole | null;
   created_at: string;
   updated_at: string;
 }
+
+const PROFILE_SELECT_COLUMNS =
+  'id, username, display_name, email, avatar_url, bio, location, website, github_url, linkedin_url, is_public, is_admin, role, created_at, updated_at';
+
+const PROFILE_LEGACY_COLUMNS =
+  'id, username, display_name, email, avatar_url, bio, location, website, github_url, linkedin_url, is_public, is_admin, created_at, updated_at';
 
 export class SupabaseProfileRepository implements IProfileRepository {
   private readonly url: string;
@@ -62,6 +72,7 @@ export class SupabaseProfileRepository implements IProfileRepository {
       resolvedAvatar = signed?.signedUrl ?? null;
     }
 
+    const effectiveRole = resolveEffectiveRole(row.role, row.is_admin);
     return {
       id: row.id,
       username: row.username,
@@ -74,7 +85,8 @@ export class SupabaseProfileRepository implements IProfileRepository {
       githubUrl: row.github_url,
       linkedinUrl: row.linkedin_url,
       isPublic: row.is_public,
-      isAdmin: row.is_admin,
+      isAdmin: effectiveRole === 'admin' || row.is_admin,
+      role: effectiveRole,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -88,14 +100,23 @@ export class SupabaseProfileRepository implements IProfileRepository {
       viewerId = userData.user?.id ?? null;
     }
 
-    const { data, error } = await client
+    let { data, error } = await client
       .from('profiles')
-      .select(
-        'id, username, display_name, email, avatar_url, bio, location, website, github_url, linkedin_url, is_public, is_admin, created_at, updated_at',
-      )
+      .select(PROFILE_SELECT_COLUMNS)
       .ilike('username', username.trim().toLowerCase())
       .is('deleted_at', null)
       .maybeSingle();
+
+    if (error && error.code === '42703') {
+      const legacy = await client
+        .from('profiles')
+        .select(PROFILE_LEGACY_COLUMNS)
+        .ilike('username', username.trim().toLowerCase())
+        .is('deleted_at', null)
+        .maybeSingle();
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
 
     if (error || !data) {
       return null;
@@ -107,6 +128,10 @@ export class SupabaseProfileRepository implements IProfileRepository {
   }
 
   async getById(userId: string, accessToken?: string): Promise<UserProfile | null> {
+    if (!UUID_REGEX.test(userId)) {
+      return null;
+    }
+
     const client = this.createUserClient(accessToken);
     let viewerId: string | null = null;
     if (accessToken) {
@@ -114,14 +139,23 @@ export class SupabaseProfileRepository implements IProfileRepository {
       viewerId = userData.user?.id ?? null;
     }
 
-    const { data, error } = await client
+    let { data, error } = await client
       .from('profiles')
-      .select(
-        'id, username, display_name, email, avatar_url, bio, location, website, github_url, linkedin_url, is_public, is_admin, created_at, updated_at',
-      )
+      .select(PROFILE_SELECT_COLUMNS)
       .eq('id', userId)
       .is('deleted_at', null)
       .maybeSingle();
+
+    if (error && error.code === '42703') {
+      const legacy = await client
+        .from('profiles')
+        .select(PROFILE_LEGACY_COLUMNS)
+        .eq('id', userId)
+        .is('deleted_at', null)
+        .maybeSingle();
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
 
     if (error || !data) {
       return null;
@@ -130,6 +164,42 @@ export class SupabaseProfileRepository implements IProfileRepository {
     const row = data as ProfileRow;
     const isOwner = viewerId === row.id;
     return this.toDomainProfile(row, isOwner, isOwner ? accessToken : undefined);
+  }
+
+  async listPublicProfiles(
+    limit = 24,
+    offset = 0,
+    accessToken?: string,
+  ): Promise<readonly UserProfile[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const safeOffset = Math.max(offset, 0);
+    const client = this.createUserClient(accessToken);
+
+    let { data, error } = await client
+      .from('profiles')
+      .select(PROFILE_SELECT_COLUMNS)
+      .is('deleted_at', null)
+      .eq('is_public', true)
+      .order('created_at', { ascending: false })
+      .range(safeOffset, safeOffset + safeLimit - 1);
+
+    if (error && error.code === '42703') {
+      const legacy = await client
+        .from('profiles')
+        .select(PROFILE_LEGACY_COLUMNS)
+        .is('deleted_at', null)
+        .eq('is_public', true)
+        .order('created_at', { ascending: false })
+        .range(safeOffset, safeOffset + safeLimit - 1);
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
+
+    if (error || !data) {
+      return [];
+    }
+
+    return Promise.all((data as ProfileRow[]).map((row) => this.toDomainProfile(row, false)));
   }
 
   async searchProfiles(
@@ -143,16 +213,27 @@ export class SupabaseProfileRepository implements IProfileRepository {
     const safeLimit = Math.min(Math.max(limit, 1), 20);
     const client = this.createUserClient(accessToken);
 
-    const { data, error } = await client
+    let { data, error } = await client
       .from('profiles')
-      .select(
-        'id, username, display_name, email, avatar_url, bio, location, website, github_url, linkedin_url, is_public, is_admin, created_at, updated_at',
-      )
+      .select(PROFILE_SELECT_COLUMNS)
       .is('deleted_at', null)
       .eq('is_public', true)
       .or(`display_name.ilike.%${safeTerm}%,username.ilike.%${safeTerm}%`)
       .order('created_at', { ascending: false })
       .limit(safeLimit);
+
+    if (error && error.code === '42703') {
+      const legacy = await client
+        .from('profiles')
+        .select(PROFILE_LEGACY_COLUMNS)
+        .is('deleted_at', null)
+        .eq('is_public', true)
+        .or(`display_name.ilike.%${safeTerm}%,username.ilike.%${safeTerm}%`)
+        .order('created_at', { ascending: false })
+        .limit(safeLimit);
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
 
     if (error || !data) {
       return [];
@@ -180,21 +261,31 @@ export class SupabaseProfileRepository implements IProfileRepository {
     if (data.linkedinUrl !== undefined) updatePayload.linkedin_url = data.linkedinUrl || null;
     if (data.isPublic !== undefined) updatePayload.is_public = data.isPublic;
 
-    const { data: updated, error } = await client
+    let { data: updated, error } = await client
       .from('profiles')
       .update(updatePayload)
       .eq('id', userId)
       .is('deleted_at', null)
-      .select(
-        'id, username, display_name, email, avatar_url, bio, location, website, github_url, linkedin_url, is_public, is_admin, created_at, updated_at',
-      )
+      .select(PROFILE_SELECT_COLUMNS)
       .single();
+
+    if (error && error.code === '42703') {
+      const legacy = await client
+        .from('profiles')
+        .update(updatePayload)
+        .eq('id', userId)
+        .is('deleted_at', null)
+        .select(PROFILE_LEGACY_COLUMNS)
+        .single();
+      updated = legacy.data as typeof updated;
+      error = legacy.error;
+    }
 
     if (error || !updated) {
       throw new Error('تعذر تحديث الملف الشخصي');
     }
 
-    return this.toDomainProfile(updated as ProfileRow, true);
+    return this.toDomainProfile(updated as ProfileRow, true, accessToken);
   }
 
   async uploadAvatarBinary(
@@ -207,7 +298,10 @@ export class SupabaseProfileRepository implements IProfileRepository {
     }
 
     const objectPath = `${userId}/avatar.webp`;
-    const { error: uploadError } = await this.serviceClient.storage
+    const userClient = this.createUserClient(accessToken);
+
+    let storageClient = this.serviceClient;
+    let { error: uploadError } = await storageClient.storage
       .from('avatars')
       .upload(objectPath, payload.bytes, {
         contentType: 'image/webp',
@@ -215,10 +309,22 @@ export class SupabaseProfileRepository implements IProfileRepository {
       });
 
     if (uploadError) {
+      // Fallback to owner JWT storage upload when service_role is absent (avatars_owner_insert RLS)
+      await userClient.storage.from('avatars').remove([objectPath]).catch(() => undefined);
+      const userUpload = await userClient.storage
+        .from('avatars')
+        .upload(objectPath, payload.bytes, {
+          contentType: 'image/webp',
+          upsert: false,
+        });
+      uploadError = userUpload.error;
+      storageClient = userClient;
+    }
+
+    if (uploadError) {
       throw new Error('تعذر حفظ الصورة الشخصية');
     }
 
-    const userClient = this.createUserClient(accessToken);
     const { error: updateErr } = await userClient
       .from('profiles')
       .update({ avatar_url: objectPath })
@@ -228,7 +334,7 @@ export class SupabaseProfileRepository implements IProfileRepository {
       throw new Error('تعذر ربط الصورة بالملف الشخصي');
     }
 
-    const { data: signed } = await this.serviceClient.storage
+    const { data: signed } = await storageClient.storage
       .from('avatars')
       .createSignedUrl(objectPath, 3600);
 

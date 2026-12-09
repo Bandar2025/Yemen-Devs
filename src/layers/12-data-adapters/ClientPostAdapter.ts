@@ -69,12 +69,13 @@ export class ClientPostAdapter
   }
 
   async getPostById(id: string): Promise<Post | null> {
-    const res = await fetch(`/api/posts?limit=1&search=${encodeURIComponent(id)}`, {
+    const cleaned = id.trim();
+    if (!cleaned) return null;
+    const res = await fetch(`/api/posts/${encodeURIComponent(cleaned)}`, {
       credentials: 'include',
     });
     if (res.status === 404) return null;
-    const data = await parseForumJson<PaginatedPostsResult>(res);
-    return data.items.find((item) => item.id === id) ?? null;
+    return parseForumJson<Post>(res);
   }
 
   async createPost(payload: CreatePostPayload): Promise<Post> {

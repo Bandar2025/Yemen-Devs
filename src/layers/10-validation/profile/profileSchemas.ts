@@ -39,6 +39,11 @@ export const profileUpdateSchema = z.object({
 
 export type ProfileUpdateSchemaInput = z.infer<typeof profileUpdateSchema>;
 
+export const publicProfilesListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).optional().default(24),
+  offset: z.coerce.number().int().min(0).max(5000).optional().default(0),
+});
+
 /**
  * Verifies real image file header magic bytes rather than trusting file extensions.
  */

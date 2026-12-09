@@ -133,6 +133,7 @@ export function createServerContainer(): ServerContainer {
       });
       const adminRepository = new SupabaseAdminRepository({
         url: credentials.url!,
+        anonKey: credentials.anonKey!,
         serviceRoleKey: credentials.serviceRoleKey || credentials.anonKey!,
       });
       const postRepository = new SupabasePostRepository({

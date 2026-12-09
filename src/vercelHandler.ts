@@ -1,10 +1,12 @@
 // ==============================================================================
-// Vercel Serverless Function Entrypoint for Express BFF (/api/*)
+// Yemen Developers Community — Vercel Serverless Function Entrypoint (/api/*)
+// Bundled by esbuild into api/index.js so Vercel runs pure ESM JavaScript without
+// needing to compile TypeScript files or resolve extensionless src/* imports.
 // ==============================================================================
 
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { createApiApp } from '../src/apiApp';
+import { createApiApp } from './apiApp';
 
 dotenv.config();
 
@@ -42,5 +44,5 @@ app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
   }
 });
 
-// Export default app for Vercel Serverless Functions
+// Export default Express app for Vercel Serverless Functions
 export default app;
