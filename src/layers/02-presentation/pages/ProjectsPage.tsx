@@ -336,13 +336,13 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
           {availableStacks.map((stack) => (
             <button
               key={stack}
               type="button"
               onClick={() => setStackFilter(stack)}
-              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-mono-tabular border cursor-pointer transition-colors ${
+              className={`min-h-[32px] sm:min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-mono-tabular border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 stackFilter === stack
                   ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent'
                   : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)] hover:text-[var(--ydc-text)]'
@@ -384,7 +384,7 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                 key={proj.id}
                 as="article"
                 interactive
-                className="flex flex-col justify-between gap-4 min-w-0"
+                className="flex flex-col justify-between gap-4 min-w-0 group"
               >
                 <div className="min-w-0 space-y-3">
                   <div className="flex items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
@@ -402,7 +402,7 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                     <button
                       type="button"
                       onClick={() => setSelectedProject(proj)}
-                      className="text-start text-base sm:text-[17px] font-bold text-[var(--ydc-text)] hover:text-[var(--ydc-accent-text)] transition-colors leading-snug cursor-pointer"
+                      className="text-start text-base sm:text-[17px] font-bold text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200 leading-snug cursor-pointer"
                     >
                       {proj.name}
                     </button>
@@ -438,26 +438,26 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                     <span>{ownerName}</span>
                   </button>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <button
                       type="button"
                       onClick={() => toggleBookmark(proj.id)}
                       aria-pressed={saved}
                       aria-label={saved ? (isRtl ? 'إزالة الحفظ' : 'Remove bookmark') : isRtl ? 'حفظ المشروع' : 'Save project'}
-                      className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                      className={`min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg border text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
                         saved
                           ? 'bg-[var(--ydc-accent-soft)] border-[var(--ydc-border)] text-[var(--ydc-accent-text)]'
                           : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)]'
                       }`}
                     >
-                      <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Bookmark className={`w-3.5 h-3.5 ${saved ? 'fill-current' : ''}`} aria-hidden="true" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => toggleCollaborationRequest(proj.id)}
                       aria-pressed={requested}
-                      className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                      className={`min-h-[32px] sm:min-h-[34px] px-2.5 py-1 rounded-lg border text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                         requested
                           ? 'bg-[var(--ydc-success-bg)] border-[var(--ydc-success-border)] text-[var(--ydc-success-text)]'
                           : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)]'
@@ -489,7 +489,7 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={isRtl ? 'فتح المستودع' : 'Open repository'}
-                        className="min-h-[34px] px-2 py-1 rounded-lg border border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] inline-flex items-center"
+                        className="min-h-[32px] sm:min-h-[34px] px-2 py-1 rounded-lg border border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] inline-flex items-center"
                       >
                         <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                       </a>
@@ -524,16 +524,9 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
               <h4 className="text-xs font-bold text-[var(--ydc-text)]">
                 {isRtl ? 'المكدس التقني (Tech Stack)' : 'Tech Stack'}
               </h4>
-              <div className="flex flex-wrap gap-1.5" dir="ltr">
-                {selectedProject.stack.map((item) => (
-                  <span
-                    key={item}
-                    className="px-2.5 py-1 rounded-lg bg-[var(--ydc-surface-muted)] border border-[var(--ydc-border)] text-xs font-mono text-[var(--ydc-text)]"
-                  >
-                    {item}
-                  </span>
-                ))}
-              </div>
+              <p className="text-xs font-mono-tabular text-[var(--ydc-text-secondary)] break-words" dir="ltr">
+                {selectedProject.stack.join(' · ')}
+              </p>
             </div>
 
             {selectedProject.contributorsNeeded.length > 0 ? (

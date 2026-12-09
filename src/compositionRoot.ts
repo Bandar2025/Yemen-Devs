@@ -6,6 +6,7 @@ import {
   AdminUseCases,
   AuthUseCases,
   CommunityUseCases,
+  ForumUseCases,
   NotificationUseCases,
   ProfileUseCases,
   StacksUseCases,
@@ -14,6 +15,7 @@ import {
   ClientAdminAdapter,
   ClientAuthAdapter,
   ClientNotificationAdapter,
+  ClientPostAdapter,
   ClientProfileRepository,
   ClientStacksAdapter,
   DemoAuthAdapter,
@@ -114,3 +116,13 @@ export function createAdminUseCases(): AdminUseCases {
     repository: new ClientAdminAdapter(),
   });
 }
+
+export function createForumUseCases(): ForumUseCases {
+  const adapter = new ClientPostAdapter();
+  return new ForumUseCases({
+    postRepository: adapter,
+    commentRepository: adapter,
+    reactionRepository: adapter,
+  });
+}
+

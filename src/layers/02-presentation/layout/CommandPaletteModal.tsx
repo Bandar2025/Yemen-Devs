@@ -18,6 +18,7 @@ interface CommandPaletteModalProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly onNavigate: (id: RouteId) => void;
+  readonly onNavigatePath?: (path: string) => void;
 }
 
 type CommandEntry =
@@ -30,6 +31,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   open,
   onClose,
   onNavigate,
+  onNavigatePath,
 }) => {
   const {
     isRtl,
@@ -42,9 +44,15 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     membersById,
     setActiveThreadPostId,
     inspectMemberProfile,
+    searchCommunityServer,
   } = useCommunityState();
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [serverHits, setServerHits] = useState<{
+    readonly query: string;
+    readonly posts: readonly CommunityPost[];
+    readonly members: readonly MemberProfile[];
+  }>({ query: '', posts: [], members: [] });
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -70,6 +78,31 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   const query = globalSearch.trim();
 
+  useEffect(() => {
+    if (!open || !query) {
+      setServerHits({ query: '', posts: [], members: [] });
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      searchCommunityServer(query, 4)
+        .then((res) => {
+          if (!cancelled) {
+            setServerHits({ query, posts: res.posts, members: res.members });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setServerHits({ query, posts: [], members: [] });
+          }
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, query, searchCommunityServer]);
+
   const matchingRoutes = useMemo(() => {
     const q = query.toLowerCase();
     return APP_ROUTES.filter((route) => {
@@ -83,7 +116,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     }).slice(0, query ? 4 : 6);
   }, [query]);
 
-  const searchResults = useMemo(
+  const localResults = useMemo(
     () =>
       useCases.searchCommunity({
         query: globalSearch,
@@ -94,6 +127,51 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       }),
     [useCases, globalSearch, posts, members, projects],
   );
+
+  const searchResults = useMemo(() => {
+    const hasFresh = serverHits.query === query && query.length > 0;
+    const seenPosts = new Set<string>();
+    const discussions: CommunityPost[] = [];
+    if (hasFresh) {
+      for (const p of serverHits.posts) {
+        if (!seenPosts.has(p.id)) {
+          seenPosts.add(p.id);
+          discussions.push(p);
+        }
+      }
+    }
+    for (const p of localResults.discussions) {
+      if (!seenPosts.has(p.id)) {
+        seenPosts.add(p.id);
+        discussions.push(p);
+      }
+    }
+
+    const seenMembers = new Set<string>();
+    const mergedMembers: MemberProfile[] = [];
+    if (hasFresh) {
+      for (const m of serverHits.members) {
+        const key = m.handle.toLowerCase();
+        if (!seenMembers.has(key)) {
+          seenMembers.add(key);
+          mergedMembers.push(m);
+        }
+      }
+    }
+    for (const m of localResults.members) {
+      const key = m.handle.toLowerCase();
+      if (!seenMembers.has(key)) {
+        seenMembers.add(key);
+        mergedMembers.push(m);
+      }
+    }
+
+    return {
+      ...localResults,
+      discussions: discussions.slice(0, 4),
+      members: mergedMembers.slice(0, 4),
+    };
+  }, [localResults, query, serverHits]);
 
   const entries = useMemo<readonly CommandEntry[]>(() => {
     const list: CommandEntry[] = [];
@@ -143,6 +221,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       return;
     }
     if (entry.kind === 'member') {
+      if (entry.item.origin === 'supabase-session' && onNavigatePath) {
+        onNavigatePath(`/u/${encodeURIComponent(entry.item.handle)}`);
+        return;
+      }
       inspectMemberProfile(entry.item.id, onNavigate);
       return;
     }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FolderGit2, MessagesSquare, Search, UserRound, X } from 'lucide-react';
+import { FolderGit2, Loader2, MessagesSquare, Search, UserRound, X } from 'lucide-react';
 import { AuthorAvatar } from '../../03-design-system';
 import { useCommunityState } from '../../04-ui-state';
 import type {
@@ -12,6 +12,7 @@ import type {
 
 interface GlobalSearchComboboxProps {
   readonly onNavigate: (id: RouteId) => void;
+  readonly onNavigatePath?: (path: string) => void;
   readonly mobileOpen?: boolean;
   readonly onCloseMobile?: () => void;
   readonly inputRef?: React.RefObject<HTMLInputElement | null>;
@@ -24,6 +25,7 @@ type SearchFlatEntry =
 
 export const GlobalSearchCombobox: React.FC<GlobalSearchComboboxProps> = ({
   onNavigate,
+  onNavigatePath,
   mobileOpen = false,
   onCloseMobile,
   inputRef: externalRef,
@@ -39,17 +41,64 @@ export const GlobalSearchCombobox: React.FC<GlobalSearchComboboxProps> = ({
     projects,
     setActiveThreadPostId,
     inspectMemberProfile,
+    searchCommunityServer,
   } = useCommunityState();
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [scope, setScope] = useState<GlobalSearchScope>('all');
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [serverResults, setServerResults] = useState<{
+    readonly query: string;
+    readonly posts: readonly CommunityPost[];
+    readonly members: readonly MemberProfile[];
+  }>({ query: '', posts: [], members: [] });
+  const [serverSearching, setServerSearching] = useState(false);
 
   const internalRef = useRef<HTMLInputElement | null>(null);
   const inputRef = externalRef ?? internalRef;
   const wrapperRef = useRef<HTMLDivElement | null>(null);
 
-  const results = useMemo(
+  useEffect(() => {
+    const trimmed = globalSearch.trim();
+    if (!trimmed) {
+      setServerResults({ query: '', posts: [], members: [] });
+      setServerSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setServerSearching(true);
+    const limit = scope === 'all' ? 5 : 8;
+    const timer = window.setTimeout(() => {
+      searchCommunityServer(trimmed, limit)
+        .then((res) => {
+          if (!cancelled) {
+            setServerResults({
+              query: trimmed,
+              posts: res.posts,
+              members: res.members,
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setServerResults({ query: trimmed, posts: [], members: [] });
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setServerSearching(false);
+          }
+        });
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [globalSearch, scope, searchCommunityServer]);
+
+  const localResults = useMemo(
     () =>
       useCases.searchCommunity({
         query: globalSearch,
@@ -60,6 +109,60 @@ export const GlobalSearchCombobox: React.FC<GlobalSearchComboboxProps> = ({
       }),
     [useCases, globalSearch, posts, members, projects, scope],
   );
+
+  const results = useMemo(() => {
+    const trimmed = globalSearch.trim();
+    const limit = scope === 'all' ? 5 : 8;
+    const hasFreshServer = serverResults.query === trimmed && trimmed.length > 0;
+
+    const mergedDiscussions: CommunityPost[] = [];
+    const seenPostIds = new Set<string>();
+    if (hasFreshServer) {
+      for (const post of serverResults.posts) {
+        if (!seenPostIds.has(post.id)) {
+          seenPostIds.add(post.id);
+          mergedDiscussions.push(post);
+        }
+      }
+    }
+    for (const post of localResults.discussions) {
+      if (!seenPostIds.has(post.id)) {
+        seenPostIds.add(post.id);
+        mergedDiscussions.push(post);
+      }
+    }
+
+    const mergedMembers: MemberProfile[] = [];
+    const seenMemberKeys = new Set<string>();
+    if (hasFreshServer) {
+      for (const member of serverResults.members) {
+        const key = member.handle.toLowerCase();
+        if (!seenMemberKeys.has(key)) {
+          seenMemberKeys.add(key);
+          mergedMembers.push(member);
+        }
+      }
+    }
+    for (const member of localResults.members) {
+      const key = member.handle.toLowerCase();
+      if (!seenMemberKeys.has(key)) {
+        seenMemberKeys.add(key);
+        mergedMembers.push(member);
+      }
+    }
+
+    const discussions = mergedDiscussions.slice(0, limit);
+    const finalMembers = mergedMembers.slice(0, limit);
+    const finalProjects = localResults.projects;
+
+    return {
+      query: localResults.query,
+      discussions,
+      members: finalMembers,
+      projects: finalProjects,
+      totalCount: discussions.length + finalMembers.length + finalProjects.length,
+    };
+  }, [globalSearch, scope, serverResults, localResults]);
 
   const visibleEntries = useMemo<readonly SearchFlatEntry[]>(() => {
     const list: SearchFlatEntry[] = [];
@@ -115,6 +218,10 @@ export const GlobalSearchCombobox: React.FC<GlobalSearchComboboxProps> = ({
     }
 
     if (entry.kind === 'member') {
+      if (entry.item.origin === 'supabase-session' && onNavigatePath) {
+        onNavigatePath(`/u/${encodeURIComponent(entry.item.handle)}`);
+        return;
+      }
       inspectMemberProfile(entry.item.id, onNavigate);
       return;
     }
@@ -207,46 +314,60 @@ export const GlobalSearchCombobox: React.FC<GlobalSearchComboboxProps> = ({
           id="ydc-global-search-results"
           role="region"
           aria-label={isRtl ? 'نتائج البحث الشامل' : 'Global search results'}
-          className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-0 sm:top-full sm:mt-2 z-50 rounded-2xl ydc-elevated-surface overflow-hidden ydc-route-enter"
+          className="absolute inset-x-0 top-full mt-2 z-50 rounded-2xl ydc-elevated-surface overflow-hidden ydc-route-enter"
         >
-          <div className="px-3 py-2 border-b border-[var(--ydc-border)] bg-[var(--ydc-bg)]/70 flex items-center gap-1 overflow-x-auto no-scrollbar">
-            {(
-              [
-                { id: 'all', ar: 'الكل', en: 'All', count: results.totalCount },
-                {
-                  id: 'discussions',
-                  ar: 'النقاشات',
-                  en: 'Discussions',
-                  count: results.discussions.length,
-                },
-                { id: 'members', ar: 'الأعضاء', en: 'Members', count: results.members.length },
-                { id: 'projects', ar: 'المشاريع', en: 'Projects', count: results.projects.length },
-              ] as const
-            ).map((tab) => {
-              const active = scope === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setScope(tab.id)}
-                  className={`min-h-[30px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-[var(--ydc-surface)] text-[var(--ydc-text)] shadow-xs'
-                      : 'text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)]'
-                  }`}
-                >
-                  <span>{isRtl ? tab.ar : tab.en}</span>
-                  <span className="font-mono-tabular text-[11px] opacity-75">{tab.count}</span>
-                </button>
-              );
-            })}
+          <div className="px-3 py-2 border-b border-[var(--ydc-border)] bg-[var(--ydc-bg)]/70 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
+              {(
+                [
+                  { id: 'all', ar: 'الكل', en: 'All', count: results.totalCount },
+                  {
+                    id: 'discussions',
+                    ar: 'النقاشات',
+                    en: 'Discussions',
+                    count: results.discussions.length,
+                  },
+                  { id: 'members', ar: 'الأعضاء', en: 'Members', count: results.members.length },
+                  { id: 'projects', ar: 'المشاريع', en: 'Projects', count: results.projects.length },
+                ] as const
+              ).map((tab) => {
+                const active = scope === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setScope(tab.id)}
+                    className={`min-h-[30px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[var(--ydc-surface)] text-[var(--ydc-text)] shadow-xs'
+                        : 'text-[var(--ydc-text-muted)] hover:text-[var(--ydc-text)]'
+                    }`}
+                  >
+                    <span>{isRtl ? tab.ar : tab.en}</span>
+                    <span className="font-mono-tabular text-[11px] opacity-75">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {serverSearching ? (
+              <Loader2
+                className="w-3.5 h-3.5 text-[var(--ydc-accent-text)] animate-spin shrink-0"
+                aria-label={isRtl ? 'جارٍ البحث...' : 'Searching...'}
+              />
+            ) : null}
           </div>
 
           <div className="max-h-[min(60vh,420px)] overflow-y-auto divide-y divide-[var(--ydc-border)]">
             {visibleEntries.length === 0 ? (
               <div className="p-6 text-center space-y-1.5">
                 <p className="text-sm font-semibold text-[var(--ydc-text)]">
-                  {isRtl ? 'لا توجد نتائج مطابقة' : 'No matching results'}
+                  {serverSearching
+                    ? isRtl
+                      ? 'جارٍ البحث في المنشورات والأعضاء...'
+                      : 'Searching posts & members...'
+                    : isRtl
+                      ? 'لا توجد نتائج مطابقة'
+                      : 'No matching results'}
                 </p>
                 <p className="text-xs text-[var(--ydc-text-muted)]">
                   {isRtl

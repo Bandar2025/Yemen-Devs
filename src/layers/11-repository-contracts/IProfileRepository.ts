@@ -13,6 +13,7 @@ export interface AvatarBinaryPayload {
 export interface IProfileRepository {
   getByUsername(username: string, accessToken?: string): Promise<UserProfile | null>;
   getById(userId: string, accessToken?: string): Promise<UserProfile | null>;
+  searchProfiles?(query: string, limit?: number, accessToken?: string): Promise<readonly UserProfile[]>;
   updateProfile(
     userId: string,
     data: ProfileUpdatePayload,

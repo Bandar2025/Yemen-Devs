@@ -1,6 +1,6 @@
 export type TextDirection = 'rtl' | 'ltr';
 export type ThemeMode = 'light' | 'dark';
-export type DataOrigin = 'demo-seed' | 'local-session';
+export type DataOrigin = 'demo-seed' | 'local-session' | 'supabase-session';
 
 export type RouteId =
   | 'home'

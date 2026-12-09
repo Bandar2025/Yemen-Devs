@@ -8,5 +8,5 @@ export * from './ClientNotificationAdapter';
 export * from './DemoNotificationAdapter';
 export * from './ClientStacksAdapter';
 export * from './ClientAdminAdapter';
-
+export * from './ClientPostAdapter';
 

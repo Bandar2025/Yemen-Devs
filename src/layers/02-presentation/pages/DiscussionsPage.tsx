@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { MessageSquarePlus, MessagesSquare } from 'lucide-react';
+import { Bookmark, MessageSquarePlus, MessagesSquare } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
 import {
   AuthorAvatar,
@@ -10,12 +10,20 @@ import {
   Input,
   PageHeader,
   SegmentedTabs,
+  SkeletonBlock,
   Textarea,
 } from '../../03-design-system';
 import type { RouteId } from '../../08-domain';
+import { SafeMarkdown } from '../components/SafeMarkdown';
 
-export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void }> = ({
+interface DiscussionsPageProps {
+  readonly onNavigate: (id: RouteId) => void;
+  readonly onNavigatePath?: (path: string) => void;
+}
+
+export const DiscussionsPage: React.FC<DiscussionsPageProps> = ({
   onNavigate,
+  onNavigatePath,
 }) => {
   const {
     isRtl,
@@ -25,8 +33,14 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
     globalSearch,
     setActiveThreadPostId,
     extraCommentsCountByPost,
-    submitLocalPost,
+    publishForumPost,
+    forumLoading,
+    forumLoadingMore,
+    hasMorePosts,
+    loadMorePosts,
     inspectMemberProfile,
+    bookmarkedIds,
+    toggleBookmark,
   } = useCommunityState();
 
   const [category, setCategory] = useState('all');
@@ -35,23 +49,33 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
   const [body, setBody] = useState('');
   const [tagsRaw, setTagsRaw] = useState('Architecture, RFC');
   const [errors, setErrors] = useState<readonly string[]>([]);
+  const [requiresAuthPrompt, setRequiresAuthPrompt] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
 
   const discussions = useMemo(
     () => useCases.filterDiscussions(posts, category, globalSearch),
     [useCases, posts, category, globalSearch],
   );
 
-  const handleCreateDiscussion = (e: React.FormEvent) => {
+  const handleCreateDiscussion = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = submitLocalPost({ kind: 'discussion', title, body, tagsRaw });
-    if (!res.ok) {
-      setErrors(res.errors);
-      return;
+    if (isPublishing) return;
+    setIsPublishing(true);
+    try {
+      const res = await publishForumPost({ kind: 'discussion', title, body, tagsRaw });
+      if (!res.ok) {
+        setErrors(res.errors);
+        setRequiresAuthPrompt(Boolean(res.requiresAuth));
+        return;
+      }
+      setErrors([]);
+      setRequiresAuthPrompt(false);
+      setTitle('');
+      setBody('');
+      setComposerOpen(false);
+    } finally {
+      setIsPublishing(false);
     }
-    setErrors([]);
-    setTitle('');
-    setBody('');
-    setComposerOpen(false);
   };
 
   return (
@@ -84,7 +108,13 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
               id="discussion-title"
               label={isRtl ? 'موضوع النقاش' : 'Discussion Topic'}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (errors.length > 0) {
+                  setErrors([]);
+                  setRequiresAuthPrompt(false);
+                }
+              }}
               placeholder={
                 isRtl ? 'مثال: معايير فصل قواعد الأعمال في تطبيقات React' : 'e.g., Decoupling business rules in React apps'
               }
@@ -94,7 +124,13 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
               label={isRtl ? 'الطرح الهندسي والخيارات المقترحة' : 'Context & Trade-offs'}
               rows={4}
               value={body}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={(e) => {
+                setBody(e.target.value);
+                if (errors.length > 0) {
+                  setErrors([]);
+                  setRequiresAuthPrompt(false);
+                }
+              }}
             />
             <Input
               id="discussion-tags"
@@ -102,13 +138,43 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
             />
-            <ErrorAlert errors={errors} />
+            <ErrorAlert
+              errors={errors}
+              onDismiss={() => {
+                setErrors([]);
+                setRequiresAuthPrompt(false);
+              }}
+            />
+            {requiresAuthPrompt && onNavigatePath ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ydc-border-strong)] bg-[var(--ydc-accent-soft)] px-4 py-2.5">
+                <span className="text-xs font-medium text-[var(--ydc-text)]">
+                  {isRtl
+                    ? 'مسودة النقاش محفوظة ولن تضيع عند تسجيل الدخول.'
+                    : 'Your discussion draft is preserved while you sign in.'}
+                </span>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  className="ydc-cta-gradient"
+                  onClick={() => onNavigatePath('/login')}
+                >
+                  {isRtl ? 'تسجيل الدخول الآن' : 'Sign In Now'}
+                </Button>
+              </div>
+            ) : null}
             <div className="flex items-center justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setComposerOpen(false)}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setComposerOpen(false)}>
                 {isRtl ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" variant="primary" size="sm">
-                {isRtl ? 'إضافة للمعاينة' : 'Add Preview Thread'}
+              <Button type="submit" variant="primary" size="sm" className="ydc-cta-gradient" disabled={isPublishing}>
+                {isPublishing
+                  ? isRtl
+                    ? 'جارٍ النشر...'
+                    : 'Publishing...'
+                  : isRtl
+                    ? 'نشر النقاش'
+                    : 'Publish Discussion'}
               </Button>
             </div>
           </form>
@@ -126,71 +192,124 @@ export const DiscussionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => v
         ]}
       />
 
-      {discussions.length === 0 ? (
+      {forumLoading && discussions.length === 0 ? (
+        <div className="space-y-4">
+          <SkeletonBlock lines={3} />
+          <SkeletonBlock lines={3} />
+        </div>
+      ) : discussions.length === 0 ? (
         <EmptyState
           title={isRtl ? 'لا توجد نقاشات مطابقة' : 'No matching discussions'}
           description={
             isRtl
-              ? 'غيّر الفلتر الحالي أو افتح نقاشًا جديدًا للمعاينة.'
-              : 'Change your topic filter or start a preview thread.'
+              ? 'غيّر الفلتر الحالي أو افتح نقاشًا جديدًا للمجتمع.'
+              : 'Change your topic filter or start a new discussion thread.'
           }
           actionLabel={isRtl ? 'عرض الكل' : 'Show all'}
           onAction={() => setCategory('all')}
         />
       ) : (
-        <div className="divide-y divide-[var(--ydc-border)] rounded-2xl ydc-card-surface overflow-hidden">
-          {discussions.map((thread) => {
-            const author = membersById.get(thread.authorId);
-            const authorName = author ? (isRtl ? author.nameAr : author.nameEn) : 'Demo';
-            const replies = thread.commentsCount + (extraCommentsCountByPost.get(thread.id) ?? 0);
-            return (
-              <article
-                key={thread.id}
-                className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--ydc-surface-hover)] transition-colors"
+        <div className="space-y-4">
+          <div className="space-y-4">
+            {discussions.map((thread) => {
+              const author = membersById.get(thread.authorId);
+              const authorName = author
+                ? isRtl
+                  ? author.nameAr
+                  : author.nameEn
+                : isRtl
+                  ? 'عضو المجتمع'
+                  : 'Community Member';
+              const replies = thread.commentsCount + (extraCommentsCountByPost.get(thread.id) ?? 0);
+              const isSaved = bookmarkedIds.has(thread.id);
+              return (
+                <article
+                  key={thread.id}
+                  className="ydc-code-card rounded-2xl p-4 sm:p-5 lg:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 group"
+                >
+                  <div className="min-w-0 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ydc-text-muted)]">
+                      <span className="font-medium text-[var(--ydc-accent-text)]">
+                        {thread.discussionStanceAr ?? (isRtl ? 'نقاش مفتوح' : 'Open RFC')}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{isRtl ? thread.categoryAr : thread.categoryEn}</span>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => author && inspectMemberProfile(author.id, onNavigate)}
+                        className="inline-flex items-center gap-1.5 hover:underline text-[var(--ydc-text)] font-medium cursor-pointer"
+                      >
+                        <AuthorAvatar name={authorName} size="sm" />
+                        <span>{authorName}</span>
+                      </button>
+                      <span aria-hidden="true">·</span>
+                      <span>{isRtl ? thread.createdAtLabelAr : thread.createdAtLabelEn}</span>
+                    </div>
+
+                    <h3 className="text-base font-semibold text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200">
+                      {thread.title}
+                    </h3>
+                    <SafeMarkdown content={thread.excerpt} className="text-sm" />
+                    <p className="text-xs text-[var(--ydc-text-muted)] font-mono-tabular break-words">
+                      {thread.tags.map((t) => `#${t}`).join(' · ')}
+                    </p>
+                  </div>
+
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--ydc-border)]">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-[var(--ydc-text-secondary)] tabular-nums-data">
+                      <MessagesSquare className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--ydc-text-muted)]" aria-hidden="true" />
+                      <span>{isRtl ? `${replies} ردود` : `${replies} replies`}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleBookmark(thread.id)}
+                        aria-pressed={isSaved}
+                        aria-label={isSaved ? (isRtl ? 'إزالة الحفظ' : 'Remove bookmark') : isRtl ? 'حفظ النقاش' : 'Save discussion'}
+                        className={`min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 border transition-[background-color,border-color,color] duration-200 cursor-pointer ${
+                          isSaved
+                            ? 'bg-[var(--ydc-accent-soft)] border-[var(--ydc-border-strong)] text-[var(--ydc-accent-text)]'
+                            : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)]'
+                        }`}
+                      >
+                        <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
+                        <span>{isSaved ? (isRtl ? 'محفوظ' : 'Saved') : isRtl ? 'حفظ' : 'Save'}</span>
+                      </button>
+
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setActiveThreadPostId(thread.id)}
+                      >
+                        {isRtl ? 'قراءة النقاش' : 'Open Thread'}
+                      </Button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {hasMorePosts ? (
+            <div className="flex justify-center pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                disabled={forumLoadingMore}
+                onClick={() => void loadMorePosts()}
               >
-                <div className="min-w-0 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ydc-text-muted)]">
-                    <span className="font-medium text-[var(--ydc-accent-text)]">
-                      {thread.discussionStanceAr ?? (isRtl ? 'نقاش مفتوح' : 'Open RFC')}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{isRtl ? thread.categoryAr : thread.categoryEn}</span>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={() => author && inspectMemberProfile(author.id, onNavigate)}
-                      className="inline-flex items-center gap-1.5 hover:underline text-[var(--ydc-text)] font-medium cursor-pointer"
-                    >
-                      <AuthorAvatar name={authorName} size="sm" />
-                      <span>{authorName}</span>
-                    </button>
-                    <span aria-hidden="true">·</span>
-                    <span>{isRtl ? thread.createdAtLabelAr : thread.createdAtLabelEn}</span>
-                  </div>
-
-                  <h3 className="text-base font-semibold text-[var(--ydc-text)]">{thread.title}</h3>
-                  <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">{thread.excerpt}</p>
-                  <p className="text-xs text-[var(--ydc-text-muted)] font-mono-tabular break-words">
-                    {thread.tags.map((t) => `#${t}`).join(' · ')}
-                  </p>
-                </div>
-
-                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                  <div className="inline-flex items-center gap-1.5 text-xs text-[var(--ydc-text-secondary)] tabular-nums-data">
-                    <MessagesSquare className="w-4 h-4 text-[var(--ydc-text-muted)]" aria-hidden="true" />
-                    <span>{isRtl ? `${replies} ردود` : `${replies} replies`}</span>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setActiveThreadPostId(thread.id)}
-                  >
-                    {isRtl ? 'قراءة النقاش' : 'Open Thread'}
-                  </Button>
-                </div>
-              </article>
-            );
-          })}
+                {forumLoadingMore
+                  ? isRtl
+                    ? 'جارٍ التحميل...'
+                    : 'Loading...'
+                  : isRtl
+                    ? 'تحميل المزيد'
+                    : 'Load More'}
+              </Button>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

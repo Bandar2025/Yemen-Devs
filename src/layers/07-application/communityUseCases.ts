@@ -20,6 +20,7 @@ import type {
 } from '../08-domain';
 import {
   buildMemberLookup,
+  extractPopularFeedTags,
   filterAiUpdates,
   filterDiscussions,
   filterGroups,
@@ -30,6 +31,7 @@ import {
   filterProjectIdeas,
   filterProjects,
   filterQuestions,
+  filterSavedProjects,
   filterTools,
   searchCommunityEntities,
   sortAndFilterFeedPosts,
@@ -119,6 +121,9 @@ export class CommunityUseCases {
     query: string;
     likedPostIds: ReadonlySet<string>;
     extraCommentsByPost: ReadonlyMap<string, number>;
+    bookmarkedIds?: ReadonlySet<string>;
+    bookmarkedOnly?: boolean;
+    tag?: string;
   }): readonly CommunityPost[] {
     return sortAndFilterFeedPosts({
       posts: params.allPosts,
@@ -127,7 +132,18 @@ export class CommunityUseCases {
       query: params.query,
       likedPostIds: params.likedPostIds,
       extraCommentsByPost: params.extraCommentsByPost,
+      bookmarkedIds: params.bookmarkedIds,
+      bookmarkedOnly: params.bookmarkedOnly,
+      tag: params.tag,
     });
+  }
+
+  querySavedProjects(params: {
+    projects: readonly DeveloperProject[];
+    bookmarkedIds: ReadonlySet<string>;
+    query: string;
+  }): readonly DeveloperProject[] {
+    return filterSavedProjects(params);
   }
 
   createLocalDemoPost(input: PostDraftInput): ValidationResult<CommunityPost> {
@@ -317,5 +333,6 @@ export class CommunityUseCases {
   readonly filterProjectIdeas = filterProjectIdeas;
   readonly filterInteractiveTools = filterInteractiveTools;
   readonly filterLabTools = filterLabTools;
+  readonly extractPopularFeedTags = extractPopularFeedTags;
   readonly isSafeHttpsUrl = isSafeHttpsUrl;
 }

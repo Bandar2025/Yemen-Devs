@@ -1,6 +1,7 @@
 import {
   AdminUseCases,
   AuthUseCases,
+  ForumUseCases,
   NotificationUseCases,
   ProfileUseCases,
   StacksUseCases,
@@ -10,19 +11,26 @@ import type {
   IAuditLoggerContract,
   IAuthContract,
   IChallengeProgressRepository,
+  ICommentContract,
   INotificationRepository,
+  IPostContract,
   IProfileRepository,
+  IReactionContract,
   IStacksRepository,
 } from './layers/11-repository-contracts';
 import {
   InMemoryDemoAdminRepository,
   InMemoryDemoAuthAdapter,
+  InMemoryDemoForumRepository,
   InMemoryDemoStacksRepository,
   SupabaseAdminRepository,
   SupabaseAuditLogger,
   SupabaseAuthAdapter,
+  SupabaseCommentRepository,
   SupabaseNotificationRepository,
+  SupabasePostRepository,
   SupabaseProfileRepository,
+  SupabaseReactionRepository,
   SupabaseStacksRepository,
 } from './layers/12-data-adapters/server';
 import { LocalStorageBioDraftAdapter } from './layers/13-persistence';
@@ -35,12 +43,16 @@ export interface ServerContainer {
   readonly stacksRepository: IStacksRepository;
   readonly challengeRepository: IChallengeProgressRepository;
   readonly adminRepository: IAdminRepository;
+  readonly postRepository: IPostContract;
+  readonly commentRepository: ICommentContract;
+  readonly reactionRepository: IReactionContract;
   readonly auditLogger: IAuditLoggerContract;
   readonly authUseCases: AuthUseCases;
   readonly profileUseCases: ProfileUseCases;
   readonly notificationUseCases: NotificationUseCases;
   readonly stacksUseCases: StacksUseCases;
   readonly adminUseCases: AdminUseCases;
+  readonly forumUseCases: ForumUseCases;
   readonly demoAdapter?: InMemoryDemoAuthAdapter;
 }
 
@@ -123,6 +135,18 @@ export function createServerContainer(): ServerContainer {
         url: credentials.url!,
         serviceRoleKey: credentials.serviceRoleKey || credentials.anonKey!,
       });
+      const postRepository = new SupabasePostRepository({
+        url: credentials.url!,
+        anonKey: credentials.anonKey!,
+      });
+      const commentRepository = new SupabaseCommentRepository({
+        url: credentials.url!,
+        anonKey: credentials.anonKey!,
+      });
+      const reactionRepository = new SupabaseReactionRepository({
+        url: credentials.url!,
+        anonKey: credentials.anonKey!,
+      });
 
       return {
         mode: 'production',
@@ -132,6 +156,9 @@ export function createServerContainer(): ServerContainer {
         stacksRepository: stacksRepo,
         challengeRepository: stacksRepo,
         adminRepository,
+        postRepository,
+        commentRepository,
+        reactionRepository,
         auditLogger,
         authUseCases: new AuthUseCases({ authContract, auditLogger }),
         profileUseCases: new ProfileUseCases({
@@ -151,6 +178,11 @@ export function createServerContainer(): ServerContainer {
           repository: adminRepository,
           auditLogger,
         }),
+        forumUseCases: new ForumUseCases({
+          postRepository,
+          commentRepository,
+          reactionRepository,
+        }),
       };
     } catch (err) {
       console.error(
@@ -168,6 +200,7 @@ export function createServerContainer(): ServerContainer {
   const demo = new InMemoryDemoAuthAdapter();
   const demoStacks = new InMemoryDemoStacksRepository();
   const demoAdmin = new InMemoryDemoAdminRepository(demo);
+  const demoForum = new InMemoryDemoForumRepository(demo);
   return {
     mode: 'demo',
     authContract: demo,
@@ -176,6 +209,9 @@ export function createServerContainer(): ServerContainer {
     stacksRepository: demoStacks,
     challengeRepository: demoStacks,
     adminRepository: demoAdmin,
+    postRepository: demoForum,
+    commentRepository: demoForum,
+    reactionRepository: demoForum,
     auditLogger: demo,
     authUseCases: new AuthUseCases({ authContract: demo, auditLogger: demo }),
     profileUseCases: new ProfileUseCases({
@@ -194,6 +230,11 @@ export function createServerContainer(): ServerContainer {
     adminUseCases: new AdminUseCases({
       repository: demoAdmin,
       auditLogger: demo,
+    }),
+    forumUseCases: new ForumUseCases({
+      postRepository: demoForum,
+      commentRepository: demoForum,
+      reactionRepository: demoForum,
     }),
     demoAdapter: demo,
   };

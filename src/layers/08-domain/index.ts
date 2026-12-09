@@ -9,3 +9,4 @@ export * from './learningCatalog';
 export * from './tools';
 export * from './stacksTypes';
 export * from './admin';
+export * from './post';

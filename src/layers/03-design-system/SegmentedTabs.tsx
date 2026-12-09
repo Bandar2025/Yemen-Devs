@@ -34,7 +34,7 @@ export function SegmentedTabs<T extends string>({
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(opt.id)}
-            className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 transition-[background-color,color,border-color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
+            className={`min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs whitespace-nowrap shrink-0 transition-[background-color,color,border-color] duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ydc-accent)] ${
               isActive
                 ? 'bg-[var(--ydc-surface)] text-[var(--ydc-text)] font-semibold border border-[var(--ydc-border)] shadow-2xs'
                 : 'text-[var(--ydc-text-secondary)] hover:text-[var(--ydc-text)] font-medium border border-transparent'

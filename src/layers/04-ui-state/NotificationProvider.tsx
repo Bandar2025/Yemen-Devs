@@ -158,15 +158,37 @@ export const NotificationProvider: React.FC<{
     };
   }, [authReady, notificationUseCases, session.isAuthenticated, session.user]);
 
-  // Sync on window focus when authenticated (cleaned up on unmount)
+  // Sync on window focus and poll silently every 30s when authenticated
   useEffect(() => {
-    if (!isServerSynced || typeof window === 'undefined') return;
-    const handleFocus = () => {
-      void refreshNotifications();
+    if (!isServerSynced || !session.user || typeof window === 'undefined') return;
+    const userId = session.user.id;
+    let cancelled = false;
+
+    const silentPoll = () => {
+      notificationUseCases
+        .listNotifications(userId)
+        .then((res) => {
+          if (!cancelled) {
+            setServerItems(res.items);
+          }
+        })
+        .catch(() => {
+          // Keep existing notifications intact during transient background poll errors
+        });
     };
+
+    const handleFocus = () => {
+      silentPoll();
+    };
+
+    const intervalId = window.setInterval(silentPoll, 30_000);
     window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
-  }, [isServerSynced, refreshNotifications]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [isServerSynced, notificationUseCases, session.user]);
 
   const notifications = useMemo(
     () => (isServerSynced ? serverItems : localPreviewItems),
@@ -190,7 +212,9 @@ export const NotificationProvider: React.FC<{
       if (isServerSynced && session.user) {
         setServerItems((prev) =>
           prev.map((item) =>
-            item.id === notificationId && !item.readAt ? { ...item, readAt: now } : item,
+            item.id === notificationId && !item.readAt && item.isRead !== true
+              ? { ...item, readAt: now, isRead: true }
+              : item,
           ),
         );
         try {
@@ -203,7 +227,9 @@ export const NotificationProvider: React.FC<{
 
       setLocalPreviewItems((prev) =>
         prev.map((item) =>
-          item.id === notificationId && !item.readAt ? { ...item, readAt: now } : item,
+          item.id === notificationId && !item.readAt && item.isRead !== true
+            ? { ...item, readAt: now, isRead: true }
+            : item,
         ),
       );
     },
@@ -214,7 +240,9 @@ export const NotificationProvider: React.FC<{
     const now = new Date().toISOString();
     if (isServerSynced && session.user) {
       setServerItems((prev) =>
-        prev.map((item) => (item.readAt ? item : { ...item, readAt: now })),
+        prev.map((item) =>
+          item.readAt || item.isRead === true ? item : { ...item, readAt: now, isRead: true },
+        ),
       );
       try {
         await notificationUseCases.markAllAsRead(session.user.id);
@@ -225,7 +253,9 @@ export const NotificationProvider: React.FC<{
     }
 
     setLocalPreviewItems((prev) =>
-      prev.map((item) => (item.readAt ? item : { ...item, readAt: now })),
+      prev.map((item) =>
+        item.readAt || item.isRead === true ? item : { ...item, readAt: now, isRead: true },
+      ),
     );
   }, [isServerSynced, notificationUseCases, refreshNotifications, session.user]);
 

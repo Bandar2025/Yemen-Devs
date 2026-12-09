@@ -549,6 +549,24 @@ export class InMemoryDemoAuthAdapter
     return this.toUserProfile(account, viewer?.id === account.id);
   }
 
+  async searchProfiles(query: string, limit = 8): Promise<readonly UserProfile[]> {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    const safeLimit = Math.min(Math.max(limit, 1), 20);
+    const matches: UserProfile[] = [];
+    for (const account of this.accounts.values()) {
+      if (account.deletedAt !== null || !account.isPublic) continue;
+      if (
+        account.displayName.toLowerCase().includes(needle) ||
+        account.username.toLowerCase().includes(needle)
+      ) {
+        matches.push(this.toUserProfile(account, false));
+        if (matches.length >= safeLimit) break;
+      }
+    }
+    return matches;
+  }
+
   async updateProfile(
     userId: string,
     data: ProfileUpdatePayload,

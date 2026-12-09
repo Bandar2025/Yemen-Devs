@@ -7,3 +7,7 @@ export * from './InMemoryDemoAuthAdapter';
 export * from './InMemoryDemoStacksRepository';
 export * from './SupabaseAdminRepository';
 export * from './InMemoryDemoAdminRepository';
+export * from './SupabasePostRepository';
+export * from './SupabaseCommentRepository';
+export * from './SupabaseReactionRepository';
+export * from './InMemoryDemoForumRepository';

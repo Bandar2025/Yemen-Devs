@@ -24,10 +24,10 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'min-h-[38px] px-3.5 py-1.5 text-xs font-semibold',
-  md: 'min-h-[42px] px-4.5 py-2 text-sm font-semibold',
-  lg: 'min-h-[46px] px-6 py-2.5 text-sm font-semibold',
-  icon: 'min-h-[40px] min-w-[40px] p-2 text-sm font-medium',
+  sm: 'min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold',
+  md: 'min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-4.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold',
+  lg: 'min-h-[42px] sm:min-h-[44px] px-4.5 sm:px-6 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold',
+  icon: 'min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:min-w-[40px] p-1.5 sm:p-2 text-sm font-medium',
 };
 
 export const Button: React.FC<ButtonProps> = ({

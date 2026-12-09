@@ -10,13 +10,21 @@ import {
   Input,
   PageHeader,
   SegmentedTabs,
+  SkeletonBlock,
   StatusLabel,
   Textarea,
 } from '../../03-design-system';
 import type { QuestionStatus, RouteId } from '../../08-domain';
+import { SafeMarkdown } from '../components/SafeMarkdown';
 
-export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void }> = ({
+interface QuestionsPageProps {
+  readonly onNavigate: (id: RouteId) => void;
+  readonly onNavigatePath?: (path: string) => void;
+}
+
+export const QuestionsPage: React.FC<QuestionsPageProps> = ({
   onNavigate,
+  onNavigatePath,
 }) => {
   const {
     isRtl,
@@ -26,7 +34,12 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
     globalSearch,
     setActiveThreadPostId,
     getCommentsForPost,
-    submitLocalPost,
+    extraCommentsCountByPost,
+    publishForumPost,
+    forumLoading,
+    forumLoadingMore,
+    hasMorePosts,
+    loadMorePosts,
     inspectMemberProfile,
   } = useCommunityState();
 
@@ -37,30 +50,40 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
   const [body, setBody] = useState('');
   const [tagsRaw, setTagsRaw] = useState('TypeScript, PostgreSQL');
   const [errors, setErrors] = useState<readonly string[]>([]);
+  const [requiresAuthPrompt, setRequiresAuthPrompt] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
 
   const questions = useMemo(
     () => useCases.filterQuestions(posts, statusFilter, globalSearch),
     [useCases, posts, statusFilter, globalSearch],
   );
 
-  const handleAsk = (e: React.FormEvent) => {
+  const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = submitLocalPost({
-      kind: 'question',
-      title,
-      body,
-      tagsRaw,
-      environmentStack,
-    });
-    if (!res.ok) {
-      setErrors(res.errors);
-      return;
+    if (isPublishing) return;
+    setIsPublishing(true);
+    try {
+      const res = await publishForumPost({
+        kind: 'question',
+        title,
+        body,
+        tagsRaw,
+        environmentStack,
+      });
+      if (!res.ok) {
+        setErrors(res.errors);
+        setRequiresAuthPrompt(Boolean(res.requiresAuth));
+        return;
+      }
+      setErrors([]);
+      setRequiresAuthPrompt(false);
+      setTitle('');
+      setEnvironmentStack('');
+      setBody('');
+      setAskOpen(false);
+    } finally {
+      setIsPublishing(false);
     }
-    setErrors([]);
-    setTitle('');
-    setEnvironmentStack('');
-    setBody('');
-    setAskOpen(false);
   };
 
   const renderStatusLabel = (status?: QuestionStatus) => {
@@ -119,7 +142,13 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
               id="qa-title"
               label={isRtl ? 'عنوان المشكلة' : 'Problem Summary'}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (errors.length > 0) {
+                  setErrors([]);
+                  setRequiresAuthPrompt(false);
+                }
+              }}
               placeholder={
                 isRtl
                   ? 'مثال: خطأ CORS عند ربط Vite مع خادم Express محلي'
@@ -138,7 +167,13 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
               label={isRtl ? 'تفاصيل المشكلة وما جربته' : 'Reproduction & What You Tried'}
               rows={3}
               value={body}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={(e) => {
+                setBody(e.target.value);
+                if (errors.length > 0) {
+                  setErrors([]);
+                  setRequiresAuthPrompt(false);
+                }
+              }}
             />
             <Input
               id="qa-tags"
@@ -146,13 +181,43 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
             />
-            <ErrorAlert errors={errors} />
+            <ErrorAlert
+              errors={errors}
+              onDismiss={() => {
+                setErrors([]);
+                setRequiresAuthPrompt(false);
+              }}
+            />
+            {requiresAuthPrompt && onNavigatePath ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ydc-border-strong)] bg-[var(--ydc-accent-soft)] px-4 py-2.5">
+                <span className="text-xs font-medium text-[var(--ydc-text)]">
+                  {isRtl
+                    ? 'تفاصيل سؤالك محفوظة ولن تضيع عند تسجيل الدخول.'
+                    : 'Your question details are preserved while you sign in.'}
+                </span>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  className="ydc-cta-gradient"
+                  onClick={() => onNavigatePath('/login')}
+                >
+                  {isRtl ? 'تسجيل الدخول الآن' : 'Sign In Now'}
+                </Button>
+              </div>
+            ) : null}
             <div className="flex items-center justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setAskOpen(false)}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setAskOpen(false)}>
                 {isRtl ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" variant="primary" size="sm">
-                {isRtl ? 'إضافة للمعاينة' : 'Add Preview Question'}
+              <Button type="submit" variant="primary" size="sm" className="ydc-cta-gradient" disabled={isPublishing}>
+                {isPublishing
+                  ? isRtl
+                    ? 'جارٍ النشر...'
+                    : 'Publishing...'
+                  : isRtl
+                    ? 'نشر السؤال'
+                    : 'Publish Question'}
               </Button>
             </div>
           </form>
@@ -171,13 +236,18 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
         ]}
       />
 
-      {questions.length === 0 ? (
+      {forumLoading && questions.length === 0 ? (
+        <div className="space-y-4">
+          <SkeletonBlock lines={3} />
+          <SkeletonBlock lines={3} />
+        </div>
+      ) : questions.length === 0 ? (
         <EmptyState
           title={isRtl ? 'لا توجد أسئلة مطابقة لهذا التصنيف' : 'No matching questions'}
           description={
             isRtl
-              ? 'جرّب تحديد "الكل" أو طرح سؤال جديد في وضع المعاينة.'
-              : 'Reset the status filter or create a local preview question.'
+              ? 'جرّب تحديد "الكل" أو طرح سؤال جديد للمجتمع.'
+              : 'Reset the status filter or ask a new community question.'
           }
           actionLabel={isRtl ? 'عرض كل الأسئلة' : 'Show all questions'}
           onAction={() => setStatusFilter('all')}
@@ -186,16 +256,26 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
         <div className="space-y-4">
           {questions.map((q) => {
             const author = membersById.get(q.authorId);
-            const authorName = author ? (isRtl ? author.nameAr : author.nameEn) : 'Demo';
+            const authorName = author
+              ? isRtl
+                ? author.nameAr
+                : author.nameEn
+              : isRtl
+                ? 'عضو المجتمع'
+                : 'Community Member';
             const comments = getCommentsForPost(q.id);
+            const answersCount = Math.max(
+              comments.length,
+              q.commentsCount + (extraCommentsCountByPost.get(q.id) ?? 0),
+            );
             const accepted = comments.find((c) => c.isAcceptedAnswer);
 
             return (
-              <Card key={q.id} as="article" interactive className="min-w-0 space-y-3.5">
+              <Card key={q.id} as="article" interactive className="min-w-0 space-y-3 p-4 sm:p-5 lg:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {renderStatusLabel(q.questionStatus)}
                   {q.environmentStack ? (
-                    <span className="text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
+                    <span className="text-[11px] sm:text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
                       {q.environmentStack}
                     </span>
                   ) : null}
@@ -203,11 +283,11 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
 
                 <div className="space-y-1.5">
                   <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">{q.title}</h3>
-                  <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7]">{q.excerpt}</p>
+                  <SafeMarkdown content={q.excerpt} className="text-sm" />
                 </div>
 
                 {accepted ? (
-                  <div className="rounded-xl bg-[var(--ydc-success-bg)] px-4 py-3 text-xs text-[var(--ydc-success-text)] leading-relaxed">
+                  <div className="rounded-xl bg-[var(--ydc-success-bg)] px-3.5 py-2.5 text-xs text-[var(--ydc-success-text)] leading-relaxed">
                     <span className="font-semibold">
                       {isRtl ? 'ملخص الحل المعتمد: ' : 'Accepted solution: '}
                     </span>
@@ -215,19 +295,19 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
                   </div>
                 ) : null}
 
-                <div className="pt-4 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-[var(--ydc-text-muted)] flex items-center gap-2 min-w-0">
+                <div className="pt-3.5 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="text-[11px] sm:text-xs text-[var(--ydc-text-muted)] flex items-center gap-2 min-w-0">
                     <button
                       type="button"
                       onClick={() => author && inspectMemberProfile(author.id, onNavigate)}
-                      className="inline-flex items-center gap-1.5 text-[var(--ydc-text)] font-medium hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-[var(--ydc-text)] font-medium hover:underline cursor-pointer truncate max-w-[150px] sm:max-w-none"
                     >
                       <AuthorAvatar name={authorName} size="sm" />
-                      <span>{authorName}</span>
+                      <span className="truncate">{authorName}</span>
                     </button>
                     <span aria-hidden="true">·</span>
-                    <span className="tabular-nums-data">
-                      {isRtl ? `${comments.length} إجابات` : `${comments.length} answers`}
+                    <span className="tabular-nums-data whitespace-nowrap">
+                      {isRtl ? `${answersCount} إجابات` : `${answersCount} answers`}
                     </span>
                   </div>
 
@@ -242,6 +322,26 @@ export const QuestionsPage: React.FC<{ readonly onNavigate: (id: RouteId) => voi
               </Card>
             );
           })}
+
+          {hasMorePosts ? (
+            <div className="flex justify-center pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                disabled={forumLoadingMore}
+                onClick={() => void loadMorePosts()}
+              >
+                {forumLoadingMore
+                  ? isRtl
+                    ? 'جارٍ التحميل...'
+                    : 'Loading...'
+                  : isRtl
+                    ? 'تحميل المزيد'
+                    : 'Load More'}
+              </Button>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

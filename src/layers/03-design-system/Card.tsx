@@ -36,11 +36,11 @@ export const Card: React.FC<CardProps> = ({
 
   return (
     <Component
-      className={`rounded-2xl ${surfaceClass} text-[var(--ydc-text)] transition-[border-color,background-color,box-shadow,transform] duration-150 ${
+      className={`rounded-2xl ${surfaceClass} text-[var(--ydc-text)] transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         padded ? 'p-4 sm:p-6' : ''
       } ${
         interactive
-          ? 'hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-hover)] hover:shadow-[var(--ydc-card-hover-shadow)] hover:-translate-y-0.5'
+          ? 'will-change-transform hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-hover)] hover:shadow-[var(--ydc-card-hover-shadow)] hover:-translate-y-[3px] active:translate-y-0'
           : 'hover:shadow-[var(--ydc-card-hover-shadow)]'
       } ${className}`}
       {...rest}

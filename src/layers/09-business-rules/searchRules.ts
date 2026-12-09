@@ -125,7 +125,7 @@ export function searchCommunityEntities(params: {
 export function countUnreadNotifications(items: readonly NotificationItem[]): number {
   let count = 0;
   for (const item of items) {
-    if (!item.readAt) count += 1;
+    if (!item.readAt && item.isRead !== true) count += 1;
   }
   return count;
 }
@@ -135,7 +135,7 @@ export function filterNotifications(
   filter: NotificationFilter,
 ): readonly NotificationItem[] {
   if (filter === 'unread') {
-    return items.filter((item) => item.readAt === null);
+    return items.filter((item) => item.readAt === null && item.isRead !== true);
   }
   if (filter === 'mentions') {
     return items.filter((item) => item.type === 'mention');

@@ -44,6 +44,16 @@ export class ProfileUseCases {
     return this.profiles.getById(userId, accessToken);
   }
 
+  async searchProfiles(
+    query: string,
+    limit = 6,
+    accessToken?: string,
+  ): Promise<readonly UserProfile[]> {
+    const cleaned = query.trim();
+    if (!cleaned || !this.profiles.searchProfiles) return [];
+    return this.profiles.searchProfiles(cleaned, limit, accessToken);
+  }
+
   async updateProfile(
     userId: string,
     payload: ProfileUpdatePayload,

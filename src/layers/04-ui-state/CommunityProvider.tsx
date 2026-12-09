@@ -5,37 +5,53 @@ import {
   getInitialTheme,
   safeStorage,
 } from '../01-device-platform';
-import { CommunityUseCases, StacksUseCases } from '../07-application';
-import type {
-  AccessBoundaryState,
-  AiUpdate,
-  ChallengeProgressPayload,
-  ChallengeProgressRecord,
-  CommentItem,
-  CommunityPost,
-  CuratedSite,
-  DailyChallenge,
-  DeveloperNote,
-  DeveloperProject,
-  FocusTask,
-  InteractiveToolMeta,
-  LabToolDefinition,
-  LabToolId,
-  LanguageGuide,
-  LearningResource,
-  MemberProfile,
-  PersistenceSource,
-  ProjectIdea,
-  RoadmapTrack,
-  RouteId,
-  StackCreatePayload,
-  TechGroup,
-  TechStackItem,
-  TechTool,
-  TextDirection,
-  ThemeMode,
+import { CommunityUseCases, ForumUseCases, ProfileUseCases, StacksUseCases } from '../07-application';
+import {
+  mapPostKindToDbType,
+  toCommentItem,
+  toCommunityPost,
+  type AccessBoundaryState,
+  type AiUpdate,
+  type ChallengeProgressPayload,
+  type ChallengeProgressRecord,
+  type CommentItem,
+  type CommunityPost,
+  type CuratedSite,
+  type DailyChallenge,
+  type DeveloperNote,
+  type DeveloperProject,
+  type FocusTask,
+  type InteractiveToolMeta,
+  type LabToolDefinition,
+  type LabToolId,
+  type LanguageGuide,
+  type LearningResource,
+  type MemberProfile,
+  type PersistenceSource,
+  type Post,
+  type PostAuthorSummary,
+  type ProjectIdea,
+  type RoadmapTrack,
+  type RouteId,
+  type StackCreatePayload,
+  type TechGroup,
+  type TechStackItem,
+  type TechTool,
+  type TextDirection,
+  type ThemeMode,
+  type UserProfile,
 } from '../08-domain';
-import type { PostDraftInput, ValidationResult } from '../10-validation';
+import {
+  parseTags,
+  validateCommentBody,
+  validatePostDraft,
+  type PostDraftInput,
+  type ValidationResult,
+} from '../10-validation';
+
+export type ForumActionResult<T> = ValidationResult<T> & {
+  readonly requiresAuth?: boolean;
+};
 
 export interface ProjectDraftInput {
   readonly name: string;
@@ -117,19 +133,106 @@ interface CommunityContextValue {
   readonly toggleLearningCompleted: (resourceId: string) => void;
   readonly submitLocalPost: (input: PostDraftInput) => ValidationResult<CommunityPost>;
   readonly submitLocalComment: (postId: string, body: string) => ValidationResult<CommentItem>;
+  readonly publishForumPost: (input: PostDraftInput) => Promise<ForumActionResult<CommunityPost>>;
+  readonly submitForumComment: (postId: string, body: string) => Promise<ForumActionResult<CommentItem>>;
+  readonly ensurePostCommentsLoaded: (postId: string) => Promise<void>;
+  readonly loadMorePosts: () => Promise<void>;
+  readonly forumLoading: boolean;
+  readonly forumLoadingMore: boolean;
+  readonly hasMorePosts: boolean;
+  readonly totalPostsCount: number;
+  readonly commentsLoadingPostId: string | null;
   readonly getCommentsForPost: (postId: string) => readonly CommentItem[];
   readonly extraCommentsCountByPost: ReadonlyMap<string, number>;
   readonly inspectMemberProfile: (memberId: string, navigate: (id: RouteId) => void) => void;
+  readonly searchCommunityServer: (
+    query: string,
+    limit?: number,
+  ) => Promise<{ readonly posts: readonly CommunityPost[]; readonly members: readonly MemberProfile[] }>;
 }
 
 const CommunityContext = createContext<CommunityContextValue | null>(null);
 
+const FORUM_PAGE_SIZE = 10;
+
+function toMemberSummaryProfile(author: PostAuthorSummary): MemberProfile {
+  return {
+    id: author.id,
+    handle: author.username,
+    nameAr: author.displayName,
+    nameEn: author.displayName,
+    roleTitleAr: author.roleTitleAr,
+    roleTitleEn: author.roleTitleEn,
+    cityAr: 'اليمن',
+    cityEn: 'Yemen',
+    bioAr: '',
+    bioEn: '',
+    skills: [],
+    availability: 'available',
+    projectsCount: 0,
+    answersCount: 0,
+    joinedYear: 2026,
+    isFollowedByPreview: false,
+    origin: 'supabase-session',
+  };
+}
+
+function toSearchedMemberProfile(profile: UserProfile): MemberProfile {
+  return {
+    id: profile.id,
+    handle: profile.username,
+    nameAr: profile.displayName,
+    nameEn: profile.displayName,
+    roleTitleAr:
+      profile.role === 'admin'
+        ? 'مدير المنصة'
+        : profile.role === 'moderator'
+          ? 'مشرف تقني'
+          : 'عضو المجتمع',
+    roleTitleEn:
+      profile.role === 'admin'
+        ? 'Platform Admin'
+        : profile.role === 'moderator'
+          ? 'Moderator'
+          : 'Community Member',
+    cityAr: profile.location?.trim() || 'اليمن',
+    cityEn: profile.location?.trim() || 'Yemen',
+    bioAr: profile.bio ?? '',
+    bioEn: profile.bio ?? '',
+    skills: [],
+    availability: 'available',
+    projectsCount: 0,
+    answersCount: 0,
+    joinedYear: Number.parseInt(profile.createdAt.slice(0, 4), 10) || 2026,
+    isFollowedByPreview: false,
+    origin: 'supabase-session',
+  };
+}
+
+function normalizeServerPost(post: Post): CommunityPost {
+  const mapped = toCommunityPost(post);
+  return {
+    ...mapped,
+    // PostCard adds +1 dynamically when likedPostIds.has(post.id)
+    likesCount: Math.max(0, post.likesCount - (post.likedByMe ? 1 : 0)),
+  };
+}
+
 export const CommunityProvider: React.FC<{
   readonly useCases: CommunityUseCases;
   readonly stacksUseCases?: StacksUseCases;
+  readonly forumUseCases?: ForumUseCases;
+  readonly profileUseCases?: ProfileUseCases;
   readonly isAuthenticated?: boolean;
   readonly children: React.ReactNode;
-}> = ({ useCases, stacksUseCases, isAuthenticated = false, children }) => {
+}> = ({
+  useCases,
+  stacksUseCases,
+  forumUseCases,
+  profileUseCases,
+  isAuthenticated = false,
+  children,
+}) => {
   const initialSnapshot = useMemo(() => useCases.getInitialSnapshot(), [useCases]);
   const accessBoundary = useMemo(() => useCases.getAccessBoundary(), [useCases]);
 
@@ -140,6 +243,19 @@ export const CommunityProvider: React.FC<{
   const [localPosts, setLocalPosts] = useState<readonly CommunityPost[]>([]);
   const [localComments, setLocalComments] = useState<readonly CommentItem[]>([]);
   const [localProjects, setLocalProjects] = useState<readonly DeveloperProject[]>([]);
+
+  const [forumPosts, setForumPosts] = useState<readonly CommunityPost[]>([]);
+  const [forumTotal, setForumTotal] = useState(0);
+  const [forumHasMore, setForumHasMore] = useState(false);
+  const [forumLoading, setForumLoading] = useState(Boolean(forumUseCases));
+  const [forumLoadingMore, setForumLoadingMore] = useState(false);
+  const [commentsByPostId, setCommentsByPostId] = useState<ReadonlyMap<string, readonly CommentItem[]>>(
+    () => new Map(),
+  );
+  const [commentsLoadingPostId, setCommentsLoadingPostId] = useState<string | null>(null);
+  const [forumAuthorsById, setForumAuthorsById] = useState<ReadonlyMap<string, MemberProfile>>(
+    () => new Map(),
+  );
 
   const [developerNotes, setDeveloperNotes] = useState<readonly DeveloperNote[]>(() => {
     const raw = safeStorage.getItem('ydc_dev_notes_v1');
@@ -200,7 +316,7 @@ export const CommunityProvider: React.FC<{
     () => new Set(useCases.loadFavoriteLabTools()),
   );
   const [bookmarkedIds, setBookmarkedIds] = useState<ReadonlySet<string>>(
-    () => new Set(['post-demo-1', 'tool-demo-1']),
+    () => new Set(['post-demo-1', 'post-demo-3', 'proj-demo-1', 'tool-demo-1']),
   );
   const [joinedGroupIds, setJoinedGroupIds] = useState<ReadonlySet<string>>(
     () => new Set(['group-demo-1']),
@@ -211,7 +327,15 @@ export const CommunityProvider: React.FC<{
   const [requestedProjectIds, setRequestedProjectIds] = useState<ReadonlySet<string>>(() => new Set());
   const [draftProjectIdea, setDraftProjectIdea] = useState<ProjectIdea | null>(null);
 
-  const [activeThreadPostId, setActiveThreadPostId] = useState<string | null>(null);
+  const [activeThreadPostId, setActiveThreadPostId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const param = new URLSearchParams(window.location.search).get('post');
+      return param && param.trim().length > 0 ? param.trim() : null;
+    } catch {
+      return null;
+    }
+  });
   const [inspectedMemberId, setInspectedMemberId] = useState<string>(
     initialSnapshot.previewProfileId,
   );
@@ -241,24 +365,162 @@ export const CommunityProvider: React.FC<{
     setDirection((prev) => (prev === 'rtl' ? 'ltr' : 'rtl'));
   }, []);
 
-  const toggleLikePost = useCallback(
-    (postId: string) => {
+  const mergeForumAuthors = useCallback((authors: readonly (PostAuthorSummary | undefined)[]) => {
+    const valid = authors.filter((a): a is PostAuthorSummary => Boolean(a && a.id));
+    if (valid.length === 0) return;
+    setForumAuthorsById((prev) => {
+      const next = new Map(prev);
+      for (const author of valid) {
+        next.set(author.id, toMemberSummaryProfile(author));
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!forumUseCases) {
+      setForumLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setForumLoading(true);
+
+    forumUseCases
+      .listPosts({ limit: FORUM_PAGE_SIZE, offset: 0 })
+      .then((res) => {
+        if (cancelled) return;
+        mergeForumAuthors(res.items.map((item) => item.author));
+        const normalized = res.items.map(normalizeServerPost);
+        setForumPosts(normalized);
+        setForumTotal(res.total);
+        setForumHasMore(res.hasMore);
+
+        if (res.items.length > 0) {
+          setLikedPostIds((prev) => {
+            const next = new Set(prev);
+            for (const item of res.items) {
+              if (item.likedByMe) next.add(item.id);
+              else next.delete(item.id);
+            }
+            return next;
+          });
+          setBookmarkedIds((prev) => {
+            const next = new Set(prev);
+            for (const item of res.items) {
+              if (item.bookmarkedByMe) next.add(item.id);
+              else if (isAuthenticated) next.delete(item.id);
+            }
+            return next;
+          });
+        }
+      })
+      .catch(() => {
+        // Fallback gracefully to bundled snapshot when BFF is unreachable in offline/test environments
+      })
+      .finally(() => {
+        if (!cancelled) setForumLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [forumUseCases, isAuthenticated, mergeForumAuthors]);
+
+  const loadMorePosts = useCallback(async () => {
+    if (!forumUseCases || forumLoadingMore || !forumHasMore) return;
+    setForumLoadingMore(true);
+    try {
+      const res = await forumUseCases.listPosts({
+        limit: FORUM_PAGE_SIZE,
+        offset: forumPosts.length,
+      });
+      mergeForumAuthors(res.items.map((item) => item.author));
+      const normalized = res.items.map(normalizeServerPost);
+      setForumPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const appended = normalized.filter((p) => !seen.has(p.id));
+        return [...prev, ...appended];
+      });
+      setForumTotal(res.total);
+      setForumHasMore(res.hasMore);
       setLikedPostIds((prev) => {
         const next = new Set(prev);
-        const adding = !next.has(postId);
-        if (adding) {
-          next.add(postId);
-          showDemoToast(
-            'تم تسجيل إعجابك بالمنشور.',
-            'Post liked.',
-          );
-        } else {
-          next.delete(postId);
+        for (const item of res.items) {
+          if (item.likedByMe) next.add(item.id);
         }
         return next;
       });
+    } catch {
+      showDemoToast(
+        'تعذر تحميل المزيد من المنشورات حاليًا.',
+        'Unable to load more posts right now.',
+      );
+    } finally {
+      setForumLoadingMore(false);
+    }
+  }, [forumUseCases, forumLoadingMore, forumHasMore, forumPosts.length, mergeForumAuthors, showDemoToast]);
+
+  const ensurePostCommentsLoaded = useCallback(
+    async (postId: string) => {
+      if (!forumUseCases || commentsByPostId.has(postId)) return;
+      setCommentsLoadingPostId(postId);
+      try {
+        const items = await forumUseCases.listComments(postId);
+        mergeForumAuthors(items.map((c) => c.author));
+        setCommentsByPostId((prev) => {
+          const next = new Map(prev);
+          next.set(postId, items.map(toCommentItem));
+          return next;
+        });
+      } catch {
+        // Keep seed fallback if backend fails
+      } finally {
+        setCommentsLoadingPostId((curr) => (curr === postId ? null : curr));
+      }
     },
-    [showDemoToast],
+    [forumUseCases, commentsByPostId, mergeForumAuthors],
+  );
+
+  const toggleLikePost = useCallback(
+    (postId: string) => {
+      if (forumUseCases && !isAuthenticated) {
+        showDemoToast(
+          'يرجى تسجيل الدخول لتسجيل الإعجاب بالمنشورات.',
+          'Please sign in to like posts.',
+        );
+        return;
+      }
+
+      const wasLiked = likedPostIds.has(postId);
+      setLikedPostIds((prev) => {
+        const next = new Set(prev);
+        if (wasLiked) {
+          next.delete(postId);
+        } else {
+          next.add(postId);
+          showDemoToast('تم تسجيل إعجابك بالمنشور.', 'Post liked.');
+        }
+        return next;
+      });
+
+      if (forumUseCases && isAuthenticated) {
+        const payload = { targetType: 'post' as const, targetId: postId, kind: 'like' as const };
+        const op = wasLiked
+          ? forumUseCases.removeReaction(payload)
+          : forumUseCases.addReaction(payload);
+        op.catch(() => {
+          setLikedPostIds((prev) => {
+            const reverted = new Set(prev);
+            if (wasLiked) reverted.add(postId);
+            else reverted.delete(postId);
+            return reverted;
+          });
+          showDemoToast('تعذر حفظ الإعجاب في قاعدة البيانات.', 'Could not save reaction.');
+        });
+      }
+    },
+    [forumUseCases, isAuthenticated, likedPostIds, showDemoToast],
   );
 
   const toggleFavoriteLabTool = useCallback(
@@ -279,24 +541,56 @@ export const CommunityProvider: React.FC<{
     [showDemoToast, useCases],
   );
 
+  const posts = useMemo(() => {
+    if (forumPosts.length > 0) {
+      const seen = new Set(forumPosts.map((p) => p.id));
+      const extraLocal = localPosts.filter((p) => !seen.has(p.id));
+      return [...extraLocal, ...forumPosts];
+    }
+    return [...localPosts, ...initialSnapshot.posts];
+  }, [forumPosts, localPosts, initialSnapshot.posts]);
+
   const toggleBookmark = useCallback(
     (itemId: string) => {
+      const isForumPost = posts.some((p) => p.id === itemId);
+      if (forumUseCases && isForumPost && !isAuthenticated) {
+        showDemoToast(
+          'يرجى تسجيل الدخول لحفظ المنشورات في حسابك.',
+          'Please sign in to bookmark posts.',
+        );
+        return;
+      }
+
+      const wasSaved = bookmarkedIds.has(itemId);
       setBookmarkedIds((prev) => {
         const next = new Set(prev);
-        if (next.has(itemId)) {
+        if (wasSaved) {
           next.delete(itemId);
           showDemoToast('تمت الإزالة من المحفوظات.', 'Removed from bookmarks.');
         } else {
           next.add(itemId);
-          showDemoToast(
-            'تم الحفظ في مساحتك الشخصية.',
-            'Saved to your workspace.',
-          );
+          showDemoToast('تم الحفظ في مساحتك الشخصية.', 'Saved to your workspace.');
         }
         return next;
       });
+
+      if (forumUseCases && isForumPost && isAuthenticated) {
+        const payload = { targetType: 'post' as const, targetId: itemId, kind: 'bookmark' as const };
+        const op = wasSaved
+          ? forumUseCases.removeReaction(payload)
+          : forumUseCases.addReaction(payload);
+        op.catch(() => {
+          setBookmarkedIds((prev) => {
+            const reverted = new Set(prev);
+            if (wasSaved) reverted.add(itemId);
+            else reverted.delete(itemId);
+            return reverted;
+          });
+          showDemoToast('تعذر حفظ العلامة المرجعية.', 'Could not save bookmark.');
+        });
+      }
     },
-    [showDemoToast],
+    [posts, forumUseCases, isAuthenticated, bookmarkedIds, showDemoToast],
   );
 
   const toggleJoinGroup = useCallback(
@@ -361,20 +655,160 @@ export const CommunityProvider: React.FC<{
     [useCases, showDemoToast],
   );
 
-  const posts = useMemo(
-    () => [...localPosts, ...initialSnapshot.posts],
-    [localPosts, initialSnapshot.posts],
+  const publishForumPost = useCallback(
+    async (input: PostDraftInput): Promise<ForumActionResult<CommunityPost>> => {
+      const validated = validatePostDraft(input);
+      if (!validated.ok || !validated.value) {
+        return { ok: false, errors: validated.errors };
+      }
+
+      if (!forumUseCases) {
+        return submitLocalPost(input);
+      }
+
+      if (!isAuthenticated) {
+        showDemoToast(
+          'يرجى تسجيل الدخول للنشر في المنتدى (تم حفظ مسودتك).',
+          'Please sign in to publish (your draft is saved).',
+        );
+        return {
+          ok: false,
+          requiresAuth: true,
+          errors: [
+            direction === 'rtl'
+              ? 'يرجى تسجيل الدخول للنشر في المنتدى. تم حفظ مسودتك تلقائيًا دون فقدان.'
+              : 'Please sign in to publish to the forum. Your draft is safely preserved.',
+          ],
+        };
+      }
+
+      try {
+        const created = await forumUseCases.createPost({
+          type: mapPostKindToDbType(input.kind),
+          title: validated.value.title,
+          bodyMd: validated.value.body,
+          tags: parseTags(input.tagsRaw).length > 0 ? parseTags(input.tagsRaw) : validated.value.tags,
+          environmentStack: validated.value.environmentStack,
+        });
+        mergeForumAuthors([created.author]);
+        const communityPost = normalizeServerPost(created);
+        setForumPosts((prev) => [communityPost, ...prev.filter((p) => p.id !== communityPost.id)]);
+        setForumTotal((prev) => prev + 1);
+        useCases.clearSavedDraft();
+        showDemoToast(
+          'تم نشر مشاركتك وحفظها في قاعدة البيانات بنجاح.',
+          'Post published and saved to database.',
+        );
+        return { ok: true, errors: [], value: communityPost };
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        const message = err instanceof Error ? err.message : 'تعذر نشر المشاركة حاليًا.';
+        if (status === 401) {
+          return {
+            ok: false,
+            requiresAuth: true,
+            errors: [
+              direction === 'rtl'
+                ? 'انتهت جلستك أو لم تسجل الدخول. يرجى تسجيل الدخول (مسودتك محفوظة).'
+                : 'Session expired. Please sign in (your draft is preserved).',
+            ],
+          };
+        }
+        return { ok: false, errors: [message] };
+      }
+    },
+    [forumUseCases, isAuthenticated, direction, submitLocalPost, mergeForumAuthors, useCases, showDemoToast],
   );
 
-  const membersById = useMemo(() => useCases.getMembersMap(), [useCases]);
+  const submitForumComment = useCallback(
+    async (postId: string, body: string): Promise<ForumActionResult<CommentItem>> => {
+      const validated = validateCommentBody(body);
+      if (!validated.ok || !validated.value) {
+        return { ok: false, errors: validated.errors };
+      }
+
+      if (!forumUseCases) {
+        return submitLocalComment(postId, body);
+      }
+
+      if (!isAuthenticated) {
+        showDemoToast(
+          'يرجى تسجيل الدخول لإضافة تعليق (تم الاحتفاظ بنص تعليقك).',
+          'Please sign in to comment (your reply text is preserved).',
+        );
+        return {
+          ok: false,
+          requiresAuth: true,
+          errors: [
+            direction === 'rtl'
+              ? 'يرجى تسجيل الدخول لإضافة تعليقك. سيبقى النص الذي كتبته محفوظًا.'
+              : 'Please sign in to post your comment. Your draft text is preserved.',
+          ],
+        };
+      }
+
+      try {
+        const created = await forumUseCases.createComment(postId, {
+          bodyMd: validated.value,
+        });
+        mergeForumAuthors([created.author]);
+        const commentItem = toCommentItem(created);
+        setCommentsByPostId((prev) => {
+          const next = new Map(prev);
+          const existing = next.get(postId) ?? [];
+          next.set(postId, [...existing, commentItem]);
+          return next;
+        });
+        setForumPosts((prev) =>
+          prev.map((p) =>
+            p.id === postId ? { ...p, commentsCount: p.commentsCount + 1 } : p,
+          ),
+        );
+        showDemoToast('تمت إضافة تعليقك بنجاح.', 'Comment posted successfully.');
+        return { ok: true, errors: [], value: commentItem };
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        const message = err instanceof Error ? err.message : 'تعذر إضافة التعليق حاليًا.';
+        if (status === 401) {
+          return {
+            ok: false,
+            requiresAuth: true,
+            errors: [
+              direction === 'rtl'
+                ? 'يرجى تسجيل الدخول لإضافة التعليق (النص محفوظ).'
+                : 'Please sign in to comment (text preserved).',
+            ],
+          };
+        }
+        return { ok: false, errors: [message] };
+      }
+    },
+    [forumUseCases, isAuthenticated, direction, submitLocalComment, mergeForumAuthors, showDemoToast],
+  );
+
+  const membersById = useMemo(() => {
+    const base = new Map(useCases.getMembersMap());
+    for (const [id, profile] of forumAuthorsById.entries()) {
+      if (!base.has(id)) {
+        base.set(id, profile);
+      }
+    }
+    return base;
+  }, [useCases, forumAuthorsById]);
 
   const getCommentsForPost = useCallback(
     (postId: string): readonly CommentItem[] => {
+      const serverComments = commentsByPostId.get(postId);
+      if (serverComments) {
+        const seen = new Set(serverComments.map((c) => c.id));
+        const extra = localComments.filter((c) => c.postId === postId && !seen.has(c.id));
+        return [...serverComments, ...extra];
+      }
       const seedComments = initialSnapshot.comments.filter((c) => c.postId === postId);
       const sessionComments = localComments.filter((c) => c.postId === postId);
       return [...seedComments, ...sessionComments];
     },
-    [initialSnapshot.comments, localComments],
+    [commentsByPostId, initialSnapshot.comments, localComments],
   );
 
   const extraCommentsCountByPost = useMemo(() => {
@@ -491,6 +925,47 @@ export const CommunityProvider: React.FC<{
       navigate('profile');
     },
     [],
+  );
+
+  const searchCommunityServer = useCallback(
+    async (
+      query: string,
+      limit = 6,
+    ): Promise<{ readonly posts: readonly CommunityPost[]; readonly members: readonly MemberProfile[] }> => {
+      const cleaned = query.trim();
+      if (!cleaned) {
+        return { posts: [], members: [] };
+      }
+
+      const [postsRes, profilesRes] = await Promise.allSettled([
+        forumUseCases ? forumUseCases.searchPosts(cleaned, limit) : Promise.resolve([]),
+        profileUseCases ? profileUseCases.searchProfiles(cleaned, limit) : Promise.resolve([]),
+      ]);
+
+      const rawPosts = postsRes.status === 'fulfilled' ? postsRes.value : [];
+      const rawProfiles = profilesRes.status === 'fulfilled' ? profilesRes.value : [];
+
+      if (rawPosts.length > 0) {
+        mergeForumAuthors(rawPosts.map((p) => p.author));
+      }
+
+      const mappedMembers = rawProfiles.map(toSearchedMemberProfile);
+      if (mappedMembers.length > 0) {
+        setForumAuthorsById((prev) => {
+          const next = new Map(prev);
+          for (const member of mappedMembers) {
+            next.set(member.id, member);
+          }
+          return next;
+        });
+      }
+
+      return {
+        posts: rawPosts.map(normalizeServerPost),
+        members: mappedMembers,
+      };
+    },
+    [forumUseCases, profileUseCases, mergeForumAuthors],
   );
 
   const [workspaceStacks, setWorkspaceStacks] = useState<readonly TechStackItem[]>([]);
@@ -637,9 +1112,19 @@ export const CommunityProvider: React.FC<{
       toggleLearningCompleted,
       submitLocalPost,
       submitLocalComment,
+      publishForumPost,
+      submitForumComment,
+      ensurePostCommentsLoaded,
+      loadMorePosts,
+      forumLoading,
+      forumLoadingMore,
+      hasMorePosts: forumHasMore,
+      totalPostsCount: forumTotal || posts.length,
+      commentsLoadingPostId,
       getCommentsForPost,
       extraCommentsCountByPost,
       inspectMemberProfile,
+      searchCommunityServer,
     }),
     [
       useCases,
@@ -700,9 +1185,19 @@ export const CommunityProvider: React.FC<{
       toggleLearningCompleted,
       submitLocalPost,
       submitLocalComment,
+      publishForumPost,
+      submitForumComment,
+      ensurePostCommentsLoaded,
+      loadMorePosts,
+      forumLoading,
+      forumLoadingMore,
+      forumHasMore,
+      forumTotal,
+      commentsLoadingPostId,
       getCommentsForPost,
       extraCommentsCountByPost,
       inspectMemberProfile,
+      searchCommunityServer,
     ],
   );
 

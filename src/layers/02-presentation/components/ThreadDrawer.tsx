@@ -4,11 +4,17 @@ import {
   AuthorAvatar,
   Button,
   ErrorAlert,
+  SkeletonBlock,
   Textarea,
 } from '../../03-design-system';
 import { useCommunityState, useNotifications } from '../../04-ui-state';
+import { SafeMarkdown } from './SafeMarkdown';
 
-export const ThreadDrawer: React.FC = () => {
+interface ThreadDrawerProps {
+  readonly onNavigatePath?: (path: string) => void;
+}
+
+export const ThreadDrawer: React.FC<ThreadDrawerProps> = ({ onNavigatePath }) => {
   const {
     isRtl,
     posts,
@@ -16,12 +22,23 @@ export const ThreadDrawer: React.FC = () => {
     activeThreadPostId,
     setActiveThreadPostId,
     getCommentsForPost,
-    submitLocalComment,
+    commentsLoadingPostId,
+    ensurePostCommentsLoaded,
+    submitForumComment,
   } = useCommunityState();
   const { recordCommentActivity } = useNotifications();
 
   const [commentBody, setCommentBody] = useState('');
   const [errors, setErrors] = useState<readonly string[]>([]);
+  const [requiresAuthPrompt, setRequiresAuthPrompt] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!activeThreadPostId) return;
+    void ensurePostCommentsLoaded(activeThreadPostId);
+    setErrors([]);
+    setRequiresAuthPrompt(false);
+  }, [activeThreadPostId, ensurePostCommentsLoaded]);
 
   useEffect(() => {
     if (!activeThreadPostId) return;
@@ -40,17 +57,26 @@ export const ThreadDrawer: React.FC = () => {
   if (!post) return null;
 
   const comments = getCommentsForPost(post.id);
+  const isLoadingComments = commentsLoadingPostId === post.id;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = submitLocalComment(post.id, commentBody);
-    if (!res.ok) {
-      setErrors(res.errors);
-      return;
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await submitForumComment(post.id, commentBody);
+      if (!res.ok) {
+        setErrors(res.errors);
+        setRequiresAuthPrompt(Boolean(res.requiresAuth));
+        return;
+      }
+      void recordCommentActivity({ post, commentBody, members });
+      setErrors([]);
+      setRequiresAuthPrompt(false);
+      setCommentBody('');
+    } finally {
+      setSubmitting(false);
     }
-    void recordCommentActivity({ post, commentBody, members });
-    setErrors([]);
-    setCommentBody('');
   };
 
   return (
@@ -70,7 +96,9 @@ export const ThreadDrawer: React.FC = () => {
             <p className="text-xs font-medium text-[var(--ydc-accent-text)]">
               {isRtl ? 'سلسلة النقاش والردود' : 'Discussion Thread'}
             </p>
-            <h2 className="text-base font-bold text-[var(--ydc-text)] truncate leading-snug">{post.title}</h2>
+            <h2 className="text-base font-bold text-[var(--ydc-text)] truncate leading-snug">
+              {post.title}
+            </h2>
           </div>
           <Button
             type="button"
@@ -85,7 +113,7 @@ export const ThreadDrawer: React.FC = () => {
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
           <div className="rounded-xl bg-[var(--ydc-bg)] border border-[var(--ydc-border)] p-4">
-            <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">{post.body}</p>
+            <SafeMarkdown content={post.body} />
           </div>
 
           <div className="space-y-3">
@@ -93,11 +121,13 @@ export const ThreadDrawer: React.FC = () => {
               {isRtl ? `التعليقات (${comments.length})` : `Comments (${comments.length})`}
             </h3>
 
-            {comments.length === 0 ? (
+            {isLoadingComments && comments.length === 0 ? (
+              <SkeletonBlock lines={3} />
+            ) : comments.length === 0 ? (
               <p className="text-sm text-[var(--ydc-text-muted)] py-4">
                 {isRtl
-                  ? 'لا توجد تعليقات تجريبية بعد. أضف أول تعليق للمعاينة.'
-                  : 'No comments yet. Add a local preview comment below.'}
+                  ? 'لا توجد تعليقات بعد. كن أول من يشارك برأيه.'
+                  : 'No comments yet. Be the first to share your thoughts.'}
               </p>
             ) : (
               comments.map((comment) => (
@@ -122,9 +152,7 @@ export const ThreadDrawer: React.FC = () => {
                     </span>
                   </div>
 
-                  <p className="text-sm text-[var(--ydc-text-secondary)] leading-relaxed">
-                    {comment.body}
-                  </p>
+                  <SafeMarkdown content={comment.body} />
 
                   {comment.isAcceptedAnswer ? (
                     <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ydc-success-text)]">
@@ -147,19 +175,59 @@ export const ThreadDrawer: React.FC = () => {
             value={commentBody}
             onChange={(e) => {
               setCommentBody(e.target.value);
-              if (errors.length > 0) setErrors([]);
+              if (errors.length > 0) {
+                setErrors([]);
+                setRequiresAuthPrompt(false);
+              }
             }}
             placeholder={
               isRtl
-                ? 'اكتب ردّك أو مشاركتك في النقاش...'
-                : 'Write your reply to this thread...'
+                ? 'اكتب ردّك أو مشاركتك في النقاش (يدعم Markdown)...'
+                : 'Write your reply to this thread (Markdown supported)...'
             }
             aria-label={isRtl ? 'نص التعليق' : 'Comment text'}
           />
-          <ErrorAlert errors={errors} onDismiss={() => setErrors([])} />
+          <ErrorAlert
+            errors={errors}
+            onDismiss={() => {
+              setErrors([]);
+              setRequiresAuthPrompt(false);
+            }}
+          />
+          {requiresAuthPrompt && onNavigatePath ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ydc-border-strong)] bg-[var(--ydc-accent-soft)] px-3.5 py-2">
+              <span className="text-xs font-medium text-[var(--ydc-text)]">
+                {isRtl ? 'تم الاحتفاظ بنص ردّك.' : 'Your comment text is preserved.'}
+              </span>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                className="ydc-cta-gradient"
+                onClick={() => {
+                  setActiveThreadPostId(null);
+                  onNavigatePath('/login');
+                }}
+              >
+                {isRtl ? 'تسجيل الدخول' : 'Sign In'}
+              </Button>
+            </div>
+          ) : null}
           <div className="flex items-center justify-end">
-            <Button type="submit" variant="primary" size="sm" className="ydc-cta-gradient">
-              {isRtl ? 'إضافة تعليق' : 'Post Comment'}
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              className="ydc-cta-gradient"
+              disabled={submitting}
+            >
+              {submitting
+                ? isRtl
+                  ? 'جارٍ الإرسال...'
+                  : 'Posting...'
+                : isRtl
+                  ? 'إضافة تعليق'
+                  : 'Post Comment'}
             </Button>
           </div>
         </form>

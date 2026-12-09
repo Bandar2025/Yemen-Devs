@@ -190,6 +190,21 @@ export class ClientProfileRepository implements IProfileRepository {
     return parseJsonResponse<UserProfile>(res);
   }
 
+  async searchProfiles(query: string, limit = 6): Promise<readonly UserProfile[]> {
+    const cleaned = query.trim();
+    if (!cleaned) return [];
+    const params = new URLSearchParams({
+      q: cleaned,
+      limit: String(limit),
+    });
+    const res = await fetch(`/api/profiles/search?${params.toString()}`, {
+      credentials: 'include',
+    });
+    if (!res.ok) return [];
+    const data = await parseJsonResponse<{ items: readonly UserProfile[] }>(res);
+    return data.items ?? [];
+  }
+
   async updateProfile(_userId: string, data: ProfileUpdatePayload): Promise<UserProfile> {
     const res = await fetch('/api/profile/me', {
       method: 'PATCH',

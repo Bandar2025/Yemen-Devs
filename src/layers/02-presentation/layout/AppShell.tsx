@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useCommunityState } from '../../04-ui-state';
 import type { RouteId, RouteMeta } from '../../08-domain';
@@ -147,16 +147,16 @@ export const AppShell: React.FC<AppShellProps> = ({
         onClose={() => setMobileMoreOpen(false)}
       />
 
-      <ThreadDrawer />
+      <ThreadDrawer onNavigatePath={onNavigatePath} />
 
       {sessionToast ? (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 md:bottom-6 end-4 start-4 sm:start-auto z-50 sm:max-w-sm rounded-2xl ydc-elevated-surface border-[var(--ydc-border-strong)] bg-[var(--ydc-surface-elevated)] text-[var(--ydc-text)] px-4 py-3 text-xs font-semibold shadow-xl flex items-center justify-between gap-3"
+          className="fixed bottom-24 md:bottom-6 end-4 start-4 sm:start-auto z-50 sm:max-w-sm rounded-2xl ydc-elevated-surface border-[var(--ydc-border-strong)] bg-[var(--ydc-surface-elevated)] text-[var(--ydc-text)] px-4 py-3 text-xs font-semibold shadow-[var(--ydc-elevated-shadow)] flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-[#14b8a6] shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="w-4 h-4 text-[var(--ydc-success-text)] shrink-0" aria-hidden="true" />
             <span className="leading-relaxed">{sessionToast}</span>
           </div>
           <button

@@ -125,6 +125,35 @@ export class SupabaseProfileRepository implements IProfileRepository {
     return this.toDomainProfile(row, viewerId === row.id);
   }
 
+  async searchProfiles(
+    query: string,
+    limit = 8,
+    accessToken?: string,
+  ): Promise<readonly UserProfile[]> {
+    const safeTerm = query.trim().replace(/[,()%_*."\\]/g, ' ').trim();
+    if (!safeTerm) return [];
+
+    const safeLimit = Math.min(Math.max(limit, 1), 20);
+    const client = this.createUserClient(accessToken);
+
+    const { data, error } = await client
+      .from('profiles')
+      .select(
+        'id, username, display_name, email, avatar_url, bio, location, website, github_url, linkedin_url, is_public, is_admin, created_at, updated_at',
+      )
+      .is('deleted_at', null)
+      .eq('is_public', true)
+      .or(`display_name.ilike.%${safeTerm}%,username.ilike.%${safeTerm}%`)
+      .order('created_at', { ascending: false })
+      .limit(safeLimit);
+
+    if (error || !data) {
+      return [];
+    }
+
+    return Promise.all((data as ProfileRow[]).map((row) => this.toDomainProfile(row, false)));
+  }
+
   async updateProfile(
     userId: string,
     data: ProfileUpdatePayload,

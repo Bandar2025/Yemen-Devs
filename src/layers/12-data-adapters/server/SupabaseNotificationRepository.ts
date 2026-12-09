@@ -26,9 +26,16 @@ interface NotificationRow {
   body_en: string;
   target_type: NotificationTargetType;
   target_id: string;
+  reference_id?: string | null;
+  is_read?: boolean | null;
   read_at: string | null;
   created_at: string;
 }
+
+const BASE_NOTIFICATION_COLUMNS =
+  'id, recipient_id, actor_id, actor_name, actor_username, type, title_ar, title_en, body_ar, body_en, target_type, target_id, read_at, created_at';
+
+const EXTENDED_NOTIFICATION_COLUMNS = `${BASE_NOTIFICATION_COLUMNS}, reference_id, is_read`;
 
 export class SupabaseNotificationRepository implements INotificationRepository {
   private readonly url: string;
@@ -53,6 +60,8 @@ export class SupabaseNotificationRepository implements INotificationRepository {
   }
 
   private toDomain(row: NotificationRow): NotificationItem {
+    const readAt = row.read_at ?? null;
+    const isRead = typeof row.is_read === 'boolean' ? row.is_read : readAt !== null;
     return {
       id: row.id,
       recipientId: row.recipient_id,
@@ -66,7 +75,9 @@ export class SupabaseNotificationRepository implements INotificationRepository {
       bodyEn: row.body_en,
       targetType: row.target_type,
       targetId: row.target_id,
-      readAt: row.read_at,
+      referenceId: row.reference_id ?? row.target_id,
+      isRead,
+      readAt: readAt ?? (isRead ? row.created_at : null),
       createdAt: row.created_at,
       origin: 'supabase',
     };
@@ -78,14 +89,23 @@ export class SupabaseNotificationRepository implements INotificationRepository {
     }
 
     const client = this.createUserClient(accessToken);
-    const { data, error } = await client
+    let { data, error } = await client
       .from('notifications')
-      .select(
-        'id, recipient_id, actor_id, actor_name, actor_username, type, title_ar, title_en, body_ar, body_en, target_type, target_id, read_at, created_at',
-      )
+      .select(EXTENDED_NOTIFICATION_COLUMNS)
       .eq('recipient_id', userId)
       .order('created_at', { ascending: false })
       .limit(40);
+
+    if (error && error.code === '42703') {
+      const legacy = await client
+        .from('notifications')
+        .select(BASE_NOTIFICATION_COLUMNS)
+        .eq('recipient_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(40);
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
 
     if (error) {
       throw new Error('تعذر تحميل الإشعارات');
@@ -104,15 +124,26 @@ export class SupabaseNotificationRepository implements INotificationRepository {
     }
 
     const client = this.createUserClient(accessToken);
-    const { data, error } = await client
+    const nowIso = new Date().toISOString();
+    let { data, error } = await client
       .from('notifications')
-      .update({ read_at: new Date().toISOString() })
+      .update({ read_at: nowIso, is_read: true })
       .eq('id', notificationId)
       .eq('recipient_id', userId)
-      .select(
-        'id, recipient_id, actor_id, actor_name, actor_username, type, title_ar, title_en, body_ar, body_en, target_type, target_id, read_at, created_at',
-      )
+      .select(EXTENDED_NOTIFICATION_COLUMNS)
       .maybeSingle();
+
+    if (error && error.code === '42703') {
+      const legacy = await client
+        .from('notifications')
+        .update({ read_at: nowIso })
+        .eq('id', notificationId)
+        .eq('recipient_id', userId)
+        .select(BASE_NOTIFICATION_COLUMNS)
+        .maybeSingle();
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
 
     if (error || !data) {
       return null;
@@ -130,12 +161,24 @@ export class SupabaseNotificationRepository implements INotificationRepository {
     }
 
     const client = this.createUserClient(accessToken);
-    const { data, error } = await client
+    const nowIso = new Date().toISOString();
+    let { data, error } = await client
       .from('notifications')
-      .update({ read_at: new Date().toISOString() })
+      .update({ read_at: nowIso, is_read: true })
       .eq('recipient_id', userId)
-      .is('read_at', null)
+      .or('read_at.is.null,is_read.eq.false')
       .select('id');
+
+    if (error && error.code === '42703') {
+      const legacy = await client
+        .from('notifications')
+        .update({ read_at: nowIso })
+        .eq('recipient_id', userId)
+        .is('read_at', null)
+        .select('id');
+      data = legacy.data;
+      error = legacy.error;
+    }
 
     if (error) {
       throw new Error('تعذر تحديث حالة الإشعارات');

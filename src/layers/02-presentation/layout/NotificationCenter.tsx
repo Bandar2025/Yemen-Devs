@@ -5,6 +5,7 @@ import {
   Check,
   CheckCheck,
   CornerDownRight,
+  Heart,
   MessageSquare,
   RefreshCw,
   Star,
@@ -46,6 +47,8 @@ function renderNotificationTypeIcon(type: NotificationType) {
   switch (type) {
     case 'mention':
       return <AtSign className="w-3.5 h-3.5 text-[var(--ydc-accent-text)]" aria-hidden="true" />;
+    case 'like':
+      return <Heart className="w-3.5 h-3.5 text-rose-500" aria-hidden="true" />;
     case 'reply':
       return (
         <CornerDownRight
@@ -361,7 +364,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               </div>
             ) : (
               filteredItems.map((item) => {
-                const isUnread = item.readAt === null;
+                const isUnread = item.readAt === null && item.isRead !== true;
                 return (
                   <div
                     key={item.id}

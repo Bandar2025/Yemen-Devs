@@ -5,8 +5,16 @@
 
 import type { CommunityPost, DeveloperProject, MemberProfile } from './community';
 import type { DataOrigin } from './navigation';
+import type { Post } from './post';
+import type { UserProfile } from './user';
 
-export type NotificationType = 'comment' | 'mention' | 'reply' | 'project_star' | 'system';
+export type NotificationType =
+  | 'comment'
+  | 'like'
+  | 'mention'
+  | 'reply'
+  | 'project_star'
+  | 'system';
 export type NotificationTargetType = 'post' | 'discussion' | 'question' | 'project' | 'profile';
 export type NotificationFilter = 'all' | 'mentions' | 'comments' | 'unread';
 export type NotificationOrigin = DataOrigin | 'supabase';
@@ -24,6 +32,8 @@ export interface NotificationItem {
   readonly bodyEn: string;
   readonly targetType: NotificationTargetType;
   readonly targetId: string;
+  readonly referenceId?: string;
+  readonly isRead?: boolean;
   readonly readAt: string | null;
   readonly createdAt: string;
   readonly origin: NotificationOrigin;
@@ -49,6 +59,12 @@ export interface GlobalSearchResults {
   readonly members: readonly MemberProfile[];
   readonly projects: readonly DeveloperProject[];
   readonly totalCount: number;
+}
+
+export interface ServerSearchResults {
+  readonly query: string;
+  readonly posts: readonly Post[];
+  readonly profiles: readonly UserProfile[];
 }
 
 /**

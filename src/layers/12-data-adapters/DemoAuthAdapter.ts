@@ -204,6 +204,41 @@ export class DemoProfileRepository implements IProfileRepository {
     };
   }
 
+  async searchProfiles(query: string, limit = 8): Promise<readonly UserProfile[]> {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    const results: UserProfile[] = [];
+    if (
+      this.profile.isPublic &&
+      (this.profile.displayName.toLowerCase().includes(needle) ||
+        this.profile.username.toLowerCase().includes(needle))
+    ) {
+      results.push({ ...this.profile, email: '' });
+    }
+    for (const m of DEMO_COMMUNITY_SNAPSHOT.members) {
+      if (results.length >= limit) break;
+      if (
+        m.nameAr.toLowerCase().includes(needle) ||
+        m.nameEn.toLowerCase().includes(needle) ||
+        m.handle.toLowerCase().includes(needle)
+      ) {
+        results.push({
+          id: m.id,
+          username: m.handle,
+          displayName: m.nameAr,
+          email: '',
+          bio: m.bioAr,
+          location: m.cityAr,
+          isPublic: true,
+          isAdmin: false,
+          createdAt: '2025-01-01T00:00:00.000Z',
+          updatedAt: '2025-01-01T00:00:00.000Z',
+        });
+      }
+    }
+    return results.slice(0, limit);
+  }
+
   async updateProfile(_userId: string, data: ProfileUpdatePayload): Promise<UserProfile> {
     this.profile = { ...this.profile, ...data, updatedAt: new Date().toISOString() };
     return this.profile;

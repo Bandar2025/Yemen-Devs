@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   createAdminUseCases,
   createAuthUseCases,
+  createForumUseCases,
   createNotificationUseCases,
   createPhaseOneUseCases,
   createProfileUseCases,
@@ -266,9 +267,9 @@ const AppContent: React.FC<{
           />
         );
       case 'discussions':
-        return <DiscussionsPage onNavigate={navigate} />;
+        return <DiscussionsPage onNavigate={navigate} onNavigatePath={navigateToPath} />;
       case 'qa':
-        return <QuestionsPage onNavigate={navigate} />;
+        return <QuestionsPage onNavigate={navigate} onNavigatePath={navigateToPath} />;
       case 'projects':
         return <ProjectsPage onNavigate={navigate} />;
       case 'tools':
@@ -342,13 +343,17 @@ const AppContent: React.FC<{
 const AuthAwareCommunityBridge: React.FC<{
   readonly useCases: ReturnType<typeof createPhaseOneUseCases>;
   readonly stacksUseCases: ReturnType<typeof createStacksUseCases>;
+  readonly forumUseCases: ReturnType<typeof createForumUseCases>;
+  readonly profileUseCases: ReturnType<typeof createProfileUseCases>;
   readonly children: React.ReactNode;
-}> = ({ useCases, stacksUseCases, children }) => {
+}> = ({ useCases, stacksUseCases, forumUseCases, profileUseCases, children }) => {
   const { session } = useAuth();
   return (
     <CommunityProvider
       useCases={useCases}
       stacksUseCases={stacksUseCases}
+      forumUseCases={forumUseCases}
+      profileUseCases={profileUseCases}
       isAuthenticated={session.isAuthenticated}
     >
       {children}
@@ -359,6 +364,7 @@ const AuthAwareCommunityBridge: React.FC<{
 export default function App() {
   const useCases = useMemo(() => createPhaseOneUseCases(), []);
   const stacksUseCases = useMemo(() => createStacksUseCases(), []);
+  const forumUseCases = useMemo(() => createForumUseCases(), []);
   const authUseCases = useMemo(() => createAuthUseCases(), []);
   const profileUseCases = useMemo(() => createProfileUseCases(), []);
   const notificationUseCases = useMemo(() => createNotificationUseCases(), []);
@@ -371,7 +377,12 @@ export default function App() {
         notificationUseCases={notificationUseCases}
         isDemoMode={isDemoMode}
       >
-        <AuthAwareCommunityBridge useCases={useCases} stacksUseCases={stacksUseCases}>
+        <AuthAwareCommunityBridge
+          useCases={useCases}
+          stacksUseCases={stacksUseCases}
+          forumUseCases={forumUseCases}
+          profileUseCases={profileUseCases}
+        >
           <AppContent adminUseCases={adminUseCases} />
         </AuthAwareCommunityBridge>
       </NotificationProvider>
