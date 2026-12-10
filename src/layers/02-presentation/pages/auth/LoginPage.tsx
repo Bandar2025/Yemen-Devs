@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -21,18 +21,35 @@ interface LoginPageProps {
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onNavigatePath }) => {
   const { isRtl } = useCommunityState();
-  const { login, session } = useAuth();
+  const { login, session, authError, clearAuthError } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [pendingProvider, setPendingProvider] = useState<'google' | 'github' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const prevAuthenticatedRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (session.loading) return;
+    if (prevAuthenticatedRef.current === false && session.isAuthenticated) {
+      setPendingProvider(null);
+      onNavigatePath('/settings/profile');
+    }
+    prevAuthenticatedRef.current = session.isAuthenticated;
+  }, [onNavigatePath, session.isAuthenticated, session.loading]);
+
+  useEffect(() => {
+    if (!authError) return;
+    setPendingProvider(null);
+    setError(authError);
+  }, [authError]);
 
   const oauthNotice = useMemo(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
     const oauthState = params.get('oauth');
+    const reason = params.get('reason')?.trim();
     if (oauthState === 'demo-unavailable') {
       return {
         tone: 'warning' as const,
@@ -44,9 +61,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigatePath }) => {
     if (oauthState === 'error') {
       return {
         tone: 'error' as const,
-        message: isRtl
-          ? 'تعذر إكمال المصادقة عبر المزود الخارجي. يرجى المحاولة مجدداً أو الدخول بالبريد الإلكتروني.'
-          : 'Could not complete external provider sign-in. Please retry or use email sign-in.',
+        message:
+          reason && reason !== 'missing_oauth_code'
+            ? reason
+            : isRtl
+              ? 'تعذر إكمال المصادقة عبر المزود الخارجي. يرجى المحاولة مجدداً أو الدخول بالبريد الإلكتروني.'
+              : 'Could not complete external provider sign-in. Please retry or use email sign-in.',
       };
     }
     return null;
@@ -55,6 +75,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigatePath }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    clearAuthError();
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {

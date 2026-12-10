@@ -30,20 +30,41 @@ export interface OAuthPkceStorage {
   removeItem(key: string): void;
 }
 
+export interface VerifyEmailResult {
+  readonly verified: boolean;
+  readonly user?: UserSession;
+  readonly accessToken?: string;
+  readonly refreshToken?: string;
+}
+
 export interface IAuthContract {
   register(data: {
     email: string;
     password: string;
     username: string;
     displayName: string;
+    appUrl?: string;
   }): Promise<RegisterResult>;
   login(data: { email: string; password: string }): Promise<AuthSessionResult>;
   refreshSession(refreshToken?: string): Promise<RefreshSessionResult>;
   getCurrentUser(accessToken?: string): Promise<UserSession | null>;
   logout(accessToken?: string): Promise<void>;
-  requestPasswordReset(email: string): Promise<{ message: string; demoResetToken?: string }>;
-  confirmPasswordReset(token: string, newPassword: string): Promise<void>;
-  verifyEmail(token: string): Promise<{ verified: boolean }>;
+  requestPasswordReset(
+    email: string,
+    appUrl?: string,
+  ): Promise<{ message: string; demoResetToken?: string }>;
+  confirmPasswordReset(
+    token: string,
+    newPassword: string,
+    accessToken?: string,
+  ): Promise<void>;
+  verifyEmail(token: string, type?: 'signup' | 'email'): Promise<VerifyEmailResult>;
+  resendVerification?(email: string, appUrl?: string): Promise<{ message: string }>;
+  establishSessionFromTokens?(
+    accessToken: string,
+    refreshToken?: string,
+  ): Promise<AuthSessionResult>;
+  completeOAuthHandoff?(handoffToken: string): Promise<AuthSessionResult>;
   getGoogleAuthUrl?(redirectTo: string, pkceStorage?: OAuthPkceStorage): Promise<string>;
   getGitHubAuthUrl?(redirectTo: string, pkceStorage?: OAuthPkceStorage): Promise<string>;
   exchangeOAuthCode?(code: string, pkceStorage?: OAuthPkceStorage): Promise<AuthSessionResult>;

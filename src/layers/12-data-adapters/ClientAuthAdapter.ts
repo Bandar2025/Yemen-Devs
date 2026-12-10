@@ -17,6 +17,7 @@ import type {
   IProfileRepository,
   RefreshSessionResult,
   RegisterResult,
+  VerifyEmailResult,
 } from '../11-repository-contracts';
 
 export class AuthApiError extends Error {
@@ -111,24 +112,77 @@ export class ClientAuthAdapter implements IAuthContract {
     return parseJsonResponse<{ message: string; demoResetToken?: string }>(res);
   }
 
-  async confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+  async confirmPasswordReset(
+    token: string,
+    newPassword: string,
+    accessToken?: string,
+  ): Promise<void> {
     const res = await fetch('/api/auth/reset-confirm', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ token, password: newPassword }),
+      body: JSON.stringify({
+        token,
+        password: newPassword,
+        ...(accessToken ? { accessToken } : {}),
+      }),
     });
     await parseJsonResponse(res);
   }
 
-  async verifyEmail(token: string): Promise<{ verified: boolean }> {
+  async verifyEmail(token: string, type?: 'signup' | 'email'): Promise<VerifyEmailResult> {
     const res = await fetch('/api/auth/verify-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({
+        token,
+        ...(type ? { type } : {}),
+      }),
     });
-    return parseJsonResponse<{ verified: boolean }>(res);
+    return parseJsonResponse<VerifyEmailResult>(res);
+  }
+
+  async resendVerification(email: string): Promise<{ message: string }> {
+    const res = await fetch('/api/auth/resend-verification', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ email }),
+    });
+    return parseJsonResponse<{ message: string }>(res);
+  }
+
+  async establishSessionFromTokens(
+    accessToken: string,
+    refreshToken?: string,
+  ): Promise<AuthSessionResult> {
+    const res = await fetch('/api/auth/session-exchange', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        accessToken,
+        ...(refreshToken ? { refreshToken } : {}),
+      }),
+    });
+    return parseJsonResponse<AuthSessionResult>(res);
+  }
+
+  async completeOAuthHandoff(handoffToken: string): Promise<AuthSessionResult> {
+    const res = await fetch('/api/auth/oauth-handoff', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      credentials: 'include',
+      body: JSON.stringify({ handoffToken }),
+    });
+    return parseJsonResponse<AuthSessionResult>(res);
   }
 
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {

@@ -16,6 +16,7 @@ import type {
   IProfileRepository,
   RefreshSessionResult,
   RegisterResult,
+  VerifyEmailResult,
 } from '../11-repository-contracts';
 import { DEMO_COMMUNITY_SNAPSHOT } from './demoSeedData';
 
@@ -105,16 +106,35 @@ export class DemoAuthAdapter implements IAuthContract {
     };
   }
 
-  async confirmPasswordReset(_token: string, _newPassword: string): Promise<void> {
+  async confirmPasswordReset(
+    _token: string,
+    _newPassword: string,
+    _accessToken?: string,
+  ): Promise<void> {
     // no-op in demo
   }
 
-  async verifyEmail(_token: string): Promise<{ verified: boolean }> {
+  async verifyEmail(_token: string, _type?: 'signup' | 'email'): Promise<VerifyEmailResult> {
     this.verified = true;
     if (this.currentUser) {
       this.currentUser = { ...this.currentUser, emailVerified: true };
     }
-    return { verified: true };
+    return { verified: true, user: this.currentUser ?? undefined };
+  }
+
+  async resendVerification(_email: string): Promise<{ message: string }> {
+    return {
+      message: 'إذا كان الحساب غير مفعّل بعد، فسيتم إرسال رابط التأكيد إلى بريدك الإلكتروني.',
+    };
+  }
+
+  async establishSessionFromTokens(
+    _accessToken: string,
+    _refreshToken?: string,
+  ): Promise<AuthSessionResult> {
+    const user = this.currentUser ?? DEFAULT_DEMO_USER;
+    this.currentUser = user;
+    return { user };
   }
 
   async getGoogleAuthUrl(redirectTo: string): Promise<string> {

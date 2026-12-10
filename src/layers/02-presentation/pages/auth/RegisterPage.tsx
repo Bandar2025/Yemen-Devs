@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ShieldAlert,
@@ -20,7 +20,7 @@ interface RegisterPageProps {
 
 export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigatePath }) => {
   const { isRtl } = useCommunityState();
-  const { register, session } = useAuth();
+  const { register, session, authError, clearAuthError } = useAuth();
 
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
@@ -29,6 +29,22 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigatePath }) =>
   const [submitting, setSubmitting] = useState(false);
   const [pendingProvider, setPendingProvider] = useState<'google' | 'github' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const prevAuthenticatedRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (session.loading) return;
+    if (prevAuthenticatedRef.current === false && session.isAuthenticated) {
+      setPendingProvider(null);
+      onNavigatePath('/settings/profile');
+    }
+    prevAuthenticatedRef.current = session.isAuthenticated;
+  }, [onNavigatePath, session.isAuthenticated, session.loading]);
+
+  useEffect(() => {
+    if (!authError) return;
+    setPendingProvider(null);
+    setError(authError);
+  }, [authError]);
 
   const normalizedUsernamePreview = useMemo(
     () =>
@@ -53,6 +69,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigatePath }) =>
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    clearAuthError();
 
     const candidate = {
       displayName: displayName.trim(),
@@ -75,10 +92,11 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigatePath }) =>
         onNavigatePath('/settings/profile');
         return;
       }
-      const query = result.demoVerificationToken
-        ? `?token=${encodeURIComponent(result.demoVerificationToken)}`
-        : '';
-      onNavigatePath(`/verify-email${query}`);
+      const nextParams = new URLSearchParams({ email: candidate.email });
+      if (result.demoVerificationToken) {
+        nextParams.set('token', result.demoVerificationToken);
+      }
+      onNavigatePath(`/verify-email?${nextParams.toString()}`);
     } catch (err) {
       setError(
         err instanceof Error

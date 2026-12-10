@@ -72,15 +72,17 @@ export const SocialAuthButtons: React.FC<SocialAuthButtonsProps> = ({
   const isSignUp = mode === 'signup';
   const googleBusy = pendingProvider === 'google';
   const githubBusy = pendingProvider === 'github';
-  const linkProps = isInIframe ? { target: '_blank', rel: 'noopener noreferrer' } : {};
+  const linkProps = isInIframe ? { target: '_blank', rel: 'opener' } : {};
+  const googleHref = isInIframe ? '/api/auth/google?popup=1' : '/api/auth/google';
+  const githubHref = isInIframe ? '/api/auth/github?popup=1' : '/api/auth/github';
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
       <a
-        href="/api/auth/google"
+        href={googleHref}
         {...linkProps}
         onClick={() => {
-          if (!isInIframe) onProviderClick?.('google');
+          onProviderClick?.('google');
         }}
         aria-busy={googleBusy || undefined}
         className={`group min-h-[46px] px-4 py-2.5 rounded-xl border bg-[var(--ydc-surface)] text-[var(--ydc-text)] transition-all duration-150 inline-flex items-center justify-center gap-2.5 text-xs sm:text-sm font-semibold shadow-xs cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14b8a6] ${
@@ -105,10 +107,10 @@ export const SocialAuthButtons: React.FC<SocialAuthButtonsProps> = ({
       </a>
 
       <a
-        href="/api/auth/github"
+        href={githubHref}
         {...linkProps}
         onClick={() => {
-          if (!isInIframe) onProviderClick?.('github');
+          onProviderClick?.('github');
         }}
         aria-busy={githubBusy || undefined}
         className={`group min-h-[46px] px-4 py-2.5 rounded-xl border bg-[var(--ydc-surface)] text-[var(--ydc-text)] transition-all duration-150 inline-flex items-center justify-center gap-2.5 text-xs sm:text-sm font-semibold shadow-xs cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d97706] ${

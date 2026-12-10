@@ -241,7 +241,7 @@ test('PKCE OAuth flow signs yd_pkce_state cookie, preserves verifier on callback
       headers: { Cookie: tamperedPair },
     });
     assert.equal(tamperedRes.status, 302);
-    assert.equal(tamperedRes.headers.get('location'), '/login?oauth=error');
+    assert.ok(tamperedRes.headers.get('location')?.startsWith('/login?oauth=error'));
 
     // Valid signed PKCE cookie restores verifier and sets session cookies
     const okRes = await fetch(`${baseUrl}/api/auth/callback?code=valid-code`, {

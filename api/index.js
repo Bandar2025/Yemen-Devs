@@ -179,11 +179,26 @@ var resetRequestSchema = z3.object({
   email: z3.string().trim().email("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D").max(255)
 });
 var resetConfirmSchema = z3.object({
-  token: z3.string().trim().min(1, "\u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u0645\u0637\u0644\u0648\u0628"),
+  token: z3.string().trim().optional().default(""),
+  accessToken: z3.string().trim().min(20).max(8192).optional(),
   password: passwordPolicySchema
+}).refine((data) => Boolean(data.token || data.accessToken), {
+  message: "\u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u0645\u0637\u0644\u0648\u0628",
+  path: ["token"]
 });
 var verifyEmailSchema = z3.object({
-  token: z3.string().trim().min(1, "\u0631\u0645\u0632 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0637\u0644\u0648\u0628")
+  token: z3.string().trim().min(1, "\u0631\u0645\u0632 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0637\u0644\u0648\u0628"),
+  type: z3.enum(["signup", "email"]).optional()
+});
+var resendVerificationSchema = z3.object({
+  email: z3.string().trim().email("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D").max(255)
+});
+var exchangeSessionSchema = z3.object({
+  accessToken: z3.string().trim().min(20, "\u0631\u0645\u0632 \u0627\u0644\u062C\u0644\u0633\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D").max(8192),
+  refreshToken: z3.string().trim().min(10).max(2048).optional()
+});
+var oauthHandoffSchema = z3.object({
+  handoffToken: z3.string().trim().min(20, "\u0631\u0645\u0632 \u062A\u0633\u0644\u064A\u0645 \u0627\u0644\u0645\u0635\u0627\u062F\u0642\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D").max(16384)
 });
 var changePasswordSchema = z3.object({
   currentPassword: z3.string().min(1, "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u062D\u0627\u0644\u064A\u0629 \u0645\u0637\u0644\u0648\u0628\u0629"),
@@ -565,13 +580,18 @@ var AuthUseCases = class {
   }
   async register(input) {
     const parsed = registerSchema.safeParse({
-      ...input,
-      username: normalizeUsername(input.username)
+      email: input.email,
+      password: input.password,
+      username: normalizeUsername(input.username),
+      displayName: input.displayName
     });
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062A\u0633\u062C\u064A\u0644 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
     }
-    const result = await this.auth.register(parsed.data);
+    const result = await this.auth.register({
+      ...parsed.data,
+      appUrl: input.appUrl
+    });
     await this.auditLogger?.recordEvent({
       actorId: result.user.id,
       action: "auth.register",
@@ -603,26 +623,61 @@ var AuthUseCases = class {
   async logout(accessToken) {
     await this.auth.logout(accessToken);
   }
-  async requestPasswordReset(email) {
+  async requestPasswordReset(email, appUrl) {
     const parsed = resetRequestSchema.safeParse({ email });
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
     }
-    return this.auth.requestPasswordReset(parsed.data.email);
+    return this.auth.requestPasswordReset(parsed.data.email, appUrl);
   }
-  async confirmPasswordReset(token, newPassword) {
-    const parsed = resetConfirmSchema.safeParse({ token, password: newPassword });
+  async confirmPasswordReset(token, newPassword, accessToken) {
+    const parsed = resetConfirmSchema.safeParse({ token, accessToken, password: newPassword });
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u062A\u0639\u064A\u064A\u0646 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
     }
-    await this.auth.confirmPasswordReset(parsed.data.token, parsed.data.password);
+    await this.auth.confirmPasswordReset(
+      parsed.data.token,
+      parsed.data.password,
+      parsed.data.accessToken
+    );
   }
-  async verifyEmail(token) {
-    const parsed = verifyEmailSchema.safeParse({ token });
+  async verifyEmail(token, type) {
+    const parsed = verifyEmailSchema.safeParse({ token, type });
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? "\u0631\u0645\u0632 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0637\u0644\u0648\u0628");
     }
-    return this.auth.verifyEmail(parsed.data.token);
+    return this.auth.verifyEmail(parsed.data.token, parsed.data.type);
+  }
+  async resendVerification(email, appUrl) {
+    const parsed = resetRequestSchema.safeParse({ email });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
+    }
+    if (!this.auth.resendVerification) {
+      return {
+        message: "\u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u062D\u0633\u0627\u0628 \u063A\u064A\u0631 \u0645\u0641\u0639\u0651\u0644 \u0628\u0639\u062F\u060C \u0641\u0633\u064A\u062A\u0645 \u0625\u0631\u0633\u0627\u0644 \u0631\u0627\u0628\u0637 \u0627\u0644\u062A\u0623\u0643\u064A\u062F \u0625\u0644\u0649 \u0628\u0631\u064A\u062F\u0643 \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A."
+      };
+    }
+    return this.auth.resendVerification(parsed.data.email, appUrl);
+  }
+  async establishSessionFromTokens(accessToken, refreshToken) {
+    if (!this.auth.establishSessionFromTokens) {
+      throw new Error("\u062A\u0628\u0627\u062F\u0644 \u0627\u0644\u062C\u0644\u0633\u0629 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
+    }
+    return this.auth.establishSessionFromTokens(accessToken, refreshToken);
+  }
+  async completeOAuthHandoff(handoffToken) {
+    if (!this.auth.completeOAuthHandoff) {
+      throw new Error("\u062A\u0633\u0644\u064A\u0645 \u062C\u0644\u0633\u0629 \u0627\u0644\u0645\u0635\u0627\u062F\u0642\u0629 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
+    }
+    const session = await this.auth.completeOAuthHandoff(handoffToken);
+    await this.auditLogger?.recordEvent({
+      actorId: session.user.id,
+      action: "auth.oauth_handoff",
+      targetType: "user",
+      targetId: session.user.id
+    });
+    return session;
   }
   async changePassword(currentPassword, newPassword, accessToken) {
     if (!this.auth.changePassword) {
@@ -1136,31 +1191,43 @@ var SupabaseAuthAdapter = class {
     });
   }
   async ensureProfileWithUserClient(userClient, userId, email, userMetadata) {
-    const rawUsername = typeof userMetadata?.username === "string" && userMetadata.username || normalizeUsername(email.split("@")[0] || "yemeni_dev") || "yemeni_dev";
+    const rawUsername = typeof userMetadata?.username === "string" && userMetadata.username || typeof userMetadata?.user_name === "string" && userMetadata.user_name || typeof userMetadata?.preferred_username === "string" && userMetadata.preferred_username || normalizeUsername(email.split("@")[0] || "yemeni_dev") || "yemeni_dev";
     const suffix = userId.replace(/-/g, "").slice(0, 6);
-    const candidateUsername = normalizeUsername(rawUsername) || `dev_${suffix}`;
-    const displayName = typeof userMetadata?.display_name === "string" && userMetadata.display_name || typeof userMetadata?.full_name === "string" && userMetadata.full_name || typeof userMetadata?.name === "string" && userMetadata.name || "\u0645\u0637\u0648\u0631 \u064A\u0645\u0646\u064A";
-    const firstAttempt = await userClient.from("profiles").insert({
-      id: userId,
-      username: candidateUsername.slice(0, 30),
-      display_name: displayName.slice(0, 60),
-      email,
-      is_public: true,
-      is_admin: false
-    }).select("username, display_name, avatar_url, is_admin, deleted_at").maybeSingle();
+    const normalizedCandidate = normalizeUsername(rawUsername);
+    const candidateUsername = normalizedCandidate.length >= 3 ? normalizedCandidate.slice(0, 30) : `dev_${suffix}`;
+    const rawDisplayName = typeof userMetadata?.display_name === "string" && userMetadata.display_name || typeof userMetadata?.full_name === "string" && userMetadata.full_name || typeof userMetadata?.name === "string" && userMetadata.name || email.split("@")[0] || "\u0645\u0637\u0648\u0631 \u064A\u0645\u0646\u064A";
+    const safeDisplayName = rawDisplayName.trim().length >= 2 ? rawDisplayName.trim().slice(0, 60) : "\u0645\u0637\u0648\u0631 \u064A\u0645\u0646\u064A";
+    const firstAttempt = await userClient.from("profiles").upsert(
+      {
+        id: userId,
+        username: candidateUsername,
+        display_name: safeDisplayName,
+        email,
+        is_public: true,
+        is_admin: false
+      },
+      { onConflict: "id", ignoreDuplicates: true }
+    ).select("username, display_name, avatar_url, is_admin, deleted_at").maybeSingle();
     if (!firstAttempt.error && firstAttempt.data) {
       return firstAttempt.data;
     }
     const fallbackUsername = `${candidateUsername.slice(0, 22)}_${suffix}`;
-    const secondAttempt = await userClient.from("profiles").insert({
-      id: userId,
-      username: fallbackUsername,
-      display_name: displayName.slice(0, 60),
-      email,
-      is_public: true,
-      is_admin: false
-    }).select("username, display_name, avatar_url, is_admin, deleted_at").maybeSingle();
-    return secondAttempt.data ?? null;
+    const secondAttempt = await userClient.from("profiles").upsert(
+      {
+        id: userId,
+        username: fallbackUsername,
+        display_name: safeDisplayName,
+        email,
+        is_public: true,
+        is_admin: false
+      },
+      { onConflict: "id", ignoreDuplicates: true }
+    ).select("username, display_name, avatar_url, is_admin, deleted_at").maybeSingle();
+    if (secondAttempt.data) {
+      return secondAttempt.data;
+    }
+    const existing = await userClient.from("profiles").select("username, display_name, avatar_url, is_admin, deleted_at").eq("id", userId).maybeSingle();
+    return existing.data ?? null;
   }
   async mapUserSession(userId, fallbackEmail, emailVerified, accessToken, userMetadata) {
     const readerClient = accessToken ? this.createAnonClient(accessToken) : this.serviceClient;
@@ -1195,16 +1262,25 @@ var SupabaseAuthAdapter = class {
   }
   async register(data) {
     const normalizedUsername = normalizeUsername(data.username);
-    const { data: existingUsername } = await this.serviceClient.from("profiles").select("id").ilike("username", normalizedUsername).maybeSingle();
-    if (existingUsername) {
+    const targetOrigin = (data.appUrl || this.appUrl).replace(/\/+$/, "");
+    const rpcAvail = await this.serviceClient.rpc("is_username_available", {
+      p_username: normalizedUsername
+    });
+    if (!rpcAvail.error && rpcAvail.data === false) {
       throw new Error("\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644");
+    }
+    if (rpcAvail.error) {
+      const { data: existingUsername } = await this.serviceClient.from("profiles").select("id").ilike("username", normalizedUsername).maybeSingle();
+      if (existingUsername) {
+        throw new Error("\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644");
+      }
     }
     const client = this.createAnonClient();
     const { data: signUpData, error } = await client.auth.signUp({
       email: data.email,
       password: data.password,
       options: {
-        emailRedirectTo: `${this.appUrl}/verify-email`,
+        emailRedirectTo: `${targetOrigin}/verify-email`,
         data: {
           username: normalizedUsername,
           display_name: data.displayName
@@ -1217,29 +1293,51 @@ var SupabaseAuthAdapter = class {
         throw new Error("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644. \u064A\u0645\u0643\u0646\u0643 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644 \u0645\u0628\u0627\u0634\u0631\u0629.");
       }
       if (msg.includes("rate limit") || error?.status === 429) {
-        throw new Error("\u062A\u0645 \u0625\u0631\u0633\u0627\u0644 \u0639\u062F\u062F \u0643\u0628\u064A\u0631 \u0645\u0646 \u0627\u0644\u0637\u0644\u0628\u0627\u062A. \u064A\u0631\u062C\u0649 \u0627\u0644\u0627\u0646\u062A\u0638\u0627\u0631 \u0642\u0644\u064A\u0644\u0627\u064B \u062B\u0645 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629.");
+        throw new Error(
+          "\u062A\u0645 \u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D \u0644\u0625\u0631\u0633\u0627\u0644 \u0631\u0633\u0627\u0626\u0644 \u0627\u0644\u062A\u062D\u0642\u0642 \u0641\u064A Supabase \u062D\u0627\u0644\u064A\u0627\u064B. \u0627\u0646\u062A\u0638\u0631 \u0642\u0644\u064A\u0644\u0627\u064B \u062B\u0645 \u062D\u0627\u0648\u0644 \u0645\u062C\u062F\u062F\u0627\u064B \u0623\u0648 \u0627\u062F\u062E\u0644 \u0639\u0628\u0631 Google / GitHub."
+        );
       }
-      throw new Error("\u062A\u0639\u0630\u0631 \u0625\u062A\u0645\u0627\u0645 \u0627\u0644\u062A\u0633\u062C\u064A\u0644. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062F\u062E\u0644\u0629.");
+      if (msg.includes("signups not allowed")) {
+        throw new Error("\u062A\u0645 \u062A\u0639\u0637\u064A\u0644 \u0625\u0646\u0634\u0627\u0621 \u0627\u0644\u062D\u0633\u0627\u0628\u0627\u062A \u0627\u0644\u062C\u062F\u064A\u062F\u0629 \u0628\u0627\u0644\u0628\u0631\u064A\u062F \u0641\u064A \u0625\u0639\u062F\u0627\u062F\u0627\u062A Supabase.");
+      }
+      if (msg.includes("invalid") && msg.includes("email")) {
+        throw new Error("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645.");
+      }
+      if (msg.includes("database error") || error?.status === 500) {
+        throw new Error(
+          "\u062A\u0639\u0630\u0631 \u062D\u0641\u0638 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u062C\u062F\u064A\u062F \u0641\u064A \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A. \u064A\u0631\u062C\u0649 \u062A\u0637\u0628\u064A\u0642 \u062A\u0631\u062D\u064A\u0644 \u0625\u0635\u0644\u0627\u062D \u0645\u0634\u063A\u0651\u0644 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A \u062B\u0645 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629."
+        );
+      }
+      if (msg.includes("password")) {
+        throw new Error("\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0644\u0627 \u062A\u0633\u062A\u0648\u0641\u064A \u0634\u0631\u0648\u0637 \u0627\u0644\u0642\u0648\u0629 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629.");
+      }
+      throw new Error("\u062A\u0639\u0630\u0631 \u0625\u062A\u0645\u0627\u0645 \u0627\u0644\u062A\u0633\u062C\u064A\u0644. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062F\u062E\u0644\u0629 \u0648\u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649.");
     }
     const profileWriter = signUpData.session?.access_token ? this.createAnonClient(signUpData.session.access_token) : this.serviceClient;
-    const { error: profileError } = await profileWriter.from("profiles").insert({
-      id: signUpData.user.id,
-      username: normalizedUsername,
-      display_name: data.displayName,
-      email: data.email,
-      is_public: true,
-      is_admin: false
-    });
-    if (profileError) {
-      const isUniqueViolation = profileError.code === "23505";
-      const isRlsWithoutServiceRole = !signUpData.session?.access_token && (profileError.code === "42501" || profileError.message.toLowerCase().includes("row-level security"));
-      if (isUniqueViolation) {
-        await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => void 0);
-        throw new Error("\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644");
-      }
-      if (!isRlsWithoutServiceRole) {
-        await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => void 0);
-        throw new Error("\u062A\u0639\u0630\u0631 \u0625\u0646\u0634\u0627\u0621 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A\u060C \u0631\u0628\u0645\u0627 \u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644.");
+    const { data: existingSelf } = await profileWriter.from("profiles").select("id").eq("id", signUpData.user.id).maybeSingle();
+    if (!existingSelf) {
+      const { error: profileError } = await profileWriter.from("profiles").upsert(
+        {
+          id: signUpData.user.id,
+          username: normalizedUsername,
+          display_name: data.displayName,
+          email: data.email,
+          is_public: true,
+          is_admin: false
+        },
+        { onConflict: "id", ignoreDuplicates: true }
+      );
+      if (profileError) {
+        const isUniqueViolation = profileError.code === "23505";
+        const isRlsWithoutServiceRole = !signUpData.session?.access_token && (profileError.code === "42501" || profileError.message.toLowerCase().includes("row-level security"));
+        if (isUniqueViolation) {
+          await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => void 0);
+          throw new Error("\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644");
+        }
+        if (!isRlsWithoutServiceRole) {
+          await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => void 0);
+          throw new Error("\u062A\u0639\u0630\u0631 \u0625\u0646\u0634\u0627\u0621 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A\u060C \u0631\u0628\u0645\u0627 \u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644.");
+        }
       }
     }
     return {
@@ -1250,7 +1348,7 @@ var SupabaseAuthAdapter = class {
         displayName: data.displayName,
         avatarUrl: null,
         isAdmin: false,
-        emailVerified: Boolean(signUpData.user.email_confirmed_at)
+        emailVerified: Boolean(signUpData.user.email_confirmed_at || signUpData.session)
       },
       requiresEmailVerification: !signUpData.session,
       accessToken: signUpData.session?.access_token,
@@ -1326,42 +1424,134 @@ var SupabaseAuthAdapter = class {
     await client.auth.signOut().catch(() => void 0);
     await this.serviceClient.auth.admin.signOut(accessToken).catch(() => void 0);
   }
-  async requestPasswordReset(email) {
+  async requestPasswordReset(email, appUrl) {
+    const targetOrigin = (appUrl || this.appUrl).replace(/\/+$/, "");
     const client = this.createAnonClient();
     await client.auth.resetPasswordForEmail(email, {
-      redirectTo: `${this.appUrl}/reset-password`
+      redirectTo: `${targetOrigin}/reset-password`
     });
     return {
       message: "\u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u0628\u0631\u064A\u062F \u0645\u0633\u062C\u0644\u0627\u064B \u0644\u062F\u064A\u0646\u0627\u060C \u0641\u0633\u062A\u0635\u0644\u0643 \u0631\u0633\u0627\u0644\u0629 \u0644\u0625\u0639\u0627\u062F\u0629 \u062A\u0639\u064A\u064A\u0646 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631"
     };
   }
-  async confirmPasswordReset(token, newPassword) {
+  async confirmPasswordReset(token, newPassword, accessToken) {
+    if (accessToken) {
+      const userClient = this.createAnonClient(accessToken);
+      const { error: userUpdateErr } = await userClient.auth.updateUser({
+        password: newPassword
+      });
+      if (!userUpdateErr) {
+        return;
+      }
+    }
     const client = this.createAnonClient();
-    const { data, error: verifyError } = await client.auth.verifyOtp({
-      token_hash: token,
-      type: "recovery"
-    });
-    if (verifyError || !data.user) {
+    let verifiedUserId;
+    let verifiedAccessToken;
+    if (token) {
+      const otpRes = await client.auth.verifyOtp({
+        token_hash: token,
+        type: "recovery"
+      });
+      if (!otpRes.error && otpRes.data.user) {
+        verifiedUserId = otpRes.data.user.id;
+        verifiedAccessToken = otpRes.data.session?.access_token;
+      } else {
+        const pkceClient = this.createPkceClient();
+        const codeRes = await pkceClient.auth.exchangeCodeForSession(token);
+        if (!codeRes.error && codeRes.data.user) {
+          verifiedUserId = codeRes.data.user.id;
+          verifiedAccessToken = codeRes.data.session?.access_token;
+        }
+      }
+    }
+    if (!verifiedUserId) {
       throw new Error("\u0631\u0627\u0628\u0637 \u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u0645\u0646\u062A\u0647\u064A \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0629");
     }
+    if (verifiedAccessToken) {
+      const sessionClient = this.createAnonClient(verifiedAccessToken);
+      const { error: sessionUpdateErr } = await sessionClient.auth.updateUser({
+        password: newPassword
+      });
+      if (!sessionUpdateErr) {
+        return;
+      }
+    }
     const { error: updateErr } = await this.serviceClient.auth.admin.updateUserById(
-      data.user.id,
+      verifiedUserId,
       { password: newPassword }
     );
     if (updateErr) {
-      throw new Error("\u062A\u0639\u0630\u0631 \u062A\u062D\u062F\u064A\u062B \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631");
+      throw new Error("\u062A\u0639\u0630\u0631 \u062A\u062D\u062F\u064A\u062B \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631. \u064A\u0631\u062C\u0649 \u0637\u0644\u0628 \u0631\u0627\u0628\u0637 \u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u062C\u062F\u064A\u062F.");
     }
   }
-  async verifyEmail(token) {
+  async verifyEmail(token, preferredType = "signup") {
     const client = this.createAnonClient();
-    const { error } = await client.auth.verifyOtp({
-      token_hash: token,
-      type: "signup"
+    const candidateTypes = preferredType === "email" ? ["email", "signup"] : ["signup", "email"];
+    for (const otpType of candidateTypes) {
+      const { data, error } = await client.auth.verifyOtp({
+        token_hash: token,
+        type: otpType
+      });
+      if (!error) {
+        if (data.session && data.user) {
+          const user = await this.mapUserSession(
+            data.user.id,
+            data.user.email ?? "",
+            true,
+            data.session.access_token,
+            data.user.user_metadata
+          );
+          return {
+            verified: true,
+            user,
+            accessToken: data.session.access_token,
+            refreshToken: data.session.refresh_token
+          };
+        }
+        return { verified: true };
+      }
+    }
+    throw new Error("\u0631\u0645\u0632 \u0627\u0644\u062A\u062D\u0642\u0642 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u0645\u0646\u062A\u0647\u064A \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0629");
+  }
+  async resendVerification(email, appUrl) {
+    const targetOrigin = (appUrl || this.appUrl).replace(/\/+$/, "");
+    const client = this.createAnonClient();
+    const { error } = await client.auth.resend({
+      type: "signup",
+      email,
+      options: {
+        emailRedirectTo: `${targetOrigin}/verify-email`
+      }
     });
     if (error) {
-      throw new Error("\u0631\u0645\u0632 \u0627\u0644\u062A\u062D\u0642\u0642 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u0645\u0646\u062A\u0647\u064A \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0629");
+      const msg = error.message.toLowerCase();
+      if (msg.includes("rate limit") || error.status === 429) {
+        throw new Error("\u062A\u0645 \u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D \u0644\u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0625\u0631\u0633\u0627\u0644. \u064A\u0631\u062C\u0649 \u0627\u0644\u0627\u0646\u062A\u0638\u0627\u0631 \u062F\u0642\u064A\u0642\u0629 \u062B\u0645 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629.");
+      }
+      throw new Error("\u062A\u0639\u0630\u0631 \u0625\u0639\u0627\u062F\u0629 \u0625\u0631\u0633\u0627\u0644 \u0631\u0627\u0628\u0637 \u0627\u0644\u062A\u0641\u0639\u064A\u0644. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A.");
     }
-    return { verified: true };
+    return {
+      message: "\u062A\u0645 \u0625\u0631\u0633\u0627\u0644 \u0631\u0633\u0627\u0644\u0629 \u062A\u0623\u0643\u064A\u062F \u062C\u062F\u064A\u062F\u0629 \u0625\u0644\u0649 \u0628\u0631\u064A\u062F\u0643 \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0648\u0627\u0631\u062F \u0623\u0648 \u0627\u0644\u0631\u0633\u0627\u0626\u0644 \u063A\u064A\u0631 \u0627\u0644\u0645\u0631\u063A\u0648\u0628 \u0641\u064A\u0647\u0627."
+    };
+  }
+  async establishSessionFromTokens(accessToken, refreshToken) {
+    const client = this.createAnonClient(accessToken);
+    const { data, error } = await client.auth.getUser(accessToken);
+    if (error || !data.user) {
+      throw new Error("\u0627\u0646\u062A\u0647\u062A \u0635\u0644\u0627\u062D\u064A\u0629 \u0631\u0627\u0628\u0637 \u0627\u0644\u062A\u062D\u0642\u0642 \u0623\u0648 \u0623\u0646\u0647 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D.");
+    }
+    const user = await this.mapUserSession(
+      data.user.id,
+      data.user.email ?? "",
+      Boolean(data.user.email_confirmed_at || true),
+      accessToken,
+      data.user.user_metadata
+    );
+    return {
+      user,
+      accessToken,
+      refreshToken
+    };
   }
   async getGoogleAuthUrl(redirectTo, pkceStorage) {
     const client = this.createPkceClient(pkceStorage);
@@ -1389,7 +1579,14 @@ var SupabaseAuthAdapter = class {
     const client = this.createPkceClient(pkceStorage);
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error || !data.session || !data.user) {
-      throw new Error("\u0641\u0634\u0644 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u062C\u0644\u0633\u0629 OAuth");
+      const raw = error?.message?.toLowerCase() ?? "";
+      if (raw.includes("code verifier") || raw.includes("pkce")) {
+        throw new Error("\u0627\u0646\u062A\u0647\u062A \u062C\u0644\u0633\u0629 \u0627\u0644\u062A\u062D\u0642\u0642 \u0627\u0644\u0645\u0624\u0642\u062A\u0629 (PKCE). \u064A\u0631\u062C\u0649 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0636\u063A\u0637 \u0639\u0644\u0649 \u0632\u0631 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644.");
+      }
+      if (raw.includes("expired") || raw.includes("invalid")) {
+        throw new Error("\u0627\u0646\u062A\u0647\u062A \u0635\u0644\u0627\u062D\u064A\u0629 \u0631\u0645\u0632 \u0627\u0644\u0645\u0635\u0627\u062F\u0642\u0629. \u064A\u0631\u062C\u0649 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649.");
+      }
+      throw new Error("\u0641\u0634\u0644 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u062C\u0644\u0633\u0629 OAuth \u0645\u0639 \u0627\u0644\u0645\u0632\u0648\u062F \u0627\u0644\u062E\u0627\u0631\u062C\u064A.");
     }
     const email = data.user.email ?? "";
     const user = await this.mapUserSession(
@@ -2807,8 +3004,12 @@ var InMemoryDemoAuthAdapter = class {
       demoResetToken
     };
   }
-  async confirmPasswordReset(token, newPassword) {
-    const userId = this.resetTokens.get(token);
+  async confirmPasswordReset(token, newPassword, accessToken) {
+    let userId = token ? this.resetTokens.get(token) : void 0;
+    if (!userId && accessToken) {
+      const session = this.sessionsByAccess.get(accessToken);
+      userId = session?.userId;
+    }
     if (!userId) {
       throw new Error("\u0631\u0627\u0628\u0637 \u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u0645\u0646\u062A\u0647\u064A \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0629");
     }
@@ -2818,7 +3019,9 @@ var InMemoryDemoAuthAdapter = class {
     }
     account.passwordHash = hashPassword(newPassword);
     account.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-    this.resetTokens.delete(token);
+    if (token) {
+      this.resetTokens.delete(token);
+    }
   }
   async verifyEmail(token) {
     const userId = this.verificationTokens.get(token);
@@ -2832,7 +3035,35 @@ var InMemoryDemoAuthAdapter = class {
     account.emailVerified = true;
     account.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
     this.verificationTokens.delete(token);
-    return { verified: true };
+    const session = this.createSession(account.id);
+    return {
+      verified: true,
+      user: this.toUserSession(account),
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken
+    };
+  }
+  async resendVerification(email) {
+    const account = this.findAccountByEmail(email);
+    if (account && !account.emailVerified && account.deletedAt === null) {
+      const token = `verify_${crypto2.randomUUID()}`;
+      this.verificationTokens.set(token, account.id);
+    }
+    return {
+      message: "\u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u0628\u0631\u064A\u062F \u0645\u0633\u062C\u0644\u0627\u064B \u0648\u0628\u0627\u0646\u062A\u0638\u0627\u0631 \u0627\u0644\u062A\u0641\u0639\u064A\u0644\u060C \u0641\u0633\u062A\u0635\u0644\u0643 \u0631\u0633\u0627\u0644\u0629 \u062A\u0623\u0643\u064A\u062F \u062C\u062F\u064A\u062F\u0629."
+    };
+  }
+  async establishSessionFromTokens(accessToken) {
+    const user = await this.getCurrentUser(accessToken);
+    if (!user) {
+      throw new Error("\u062A\u0639\u0630\u0631 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u062C\u0644\u0633\u0629 \u0627\u0644\u062F\u062E\u0648\u0644");
+    }
+    const existing = this.sessionsByAccess.get(accessToken);
+    return {
+      user,
+      accessToken,
+      refreshToken: existing?.refreshToken
+    };
   }
   async getGoogleAuthUrl(redirectTo) {
     return `${redirectTo}?code=demo_google_oauth_code`;
@@ -4761,6 +4992,23 @@ function resolveAppUrl(req) {
     const proto = isHttpsRequest(req) ? "https" : "http";
     return `${proto}://${forwardedHost}`;
   }
+  const originHeader = req.get("origin");
+  if (originHeader) {
+    try {
+      const originUrl = new URL(originHeader);
+      if (originUrl.protocol === "https:" || isLocalHostHeader(originUrl.host)) {
+        return originUrl.origin;
+      }
+    } catch {
+    }
+  }
+  if (forwardedHost && isLocalHostHeader(forwardedHost) && !process.env.VERCEL) {
+    const referer = req.get("referer") || "";
+    if (referer.startsWith(`http://${forwardedHost}`) || referer.startsWith(`https://${forwardedHost}`)) {
+      const proto = isHttpsRequest(req) ? "https" : "http";
+      return `${proto}://${forwardedHost}`;
+    }
+  }
   if (process.env.VITE_APP_URL) {
     return process.env.VITE_APP_URL.replace(/\/+$/, "");
   }
@@ -4775,6 +5023,115 @@ function resolveAppUrl(req) {
     return `https://${process.env.VERCEL_URL}`;
   }
   return `http://localhost:${process.env.PORT || 3e3}`;
+}
+function getOAuthHandoffKey() {
+  return crypto3.createHash("sha256").update(`${getPkceSigningSecret()}:ydc_oauth_handoff_v1`).digest();
+}
+var consumedHandoffJtis = /* @__PURE__ */ new Map();
+function encryptOAuthHandoffToken(accessToken, refreshToken) {
+  const iv = crypto3.randomBytes(12);
+  const cipher = crypto3.createCipheriv("aes-256-gcm", getOAuthHandoffKey(), iv);
+  const payload = JSON.stringify({
+    jti: crypto3.randomUUID(),
+    accessToken,
+    refreshToken,
+    exp: Date.now() + 9e4
+  });
+  const encrypted = Buffer.concat([cipher.update(payload, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString("base64url")}.${tag.toString("base64url")}.${encrypted.toString("base64url")}`;
+}
+function consumeOAuthHandoffToken(rawToken) {
+  const parts = rawToken.split(".");
+  if (parts.length !== 3) return null;
+  const [ivB64, tagB64, dataB64] = parts;
+  if (!ivB64 || !tagB64 || !dataB64) return null;
+  try {
+    const iv = Buffer.from(ivB64, "base64url");
+    const tag = Buffer.from(tagB64, "base64url");
+    const encrypted = Buffer.from(dataB64, "base64url");
+    if (iv.length !== 12 || tag.length !== 16) return null;
+    const decipher = crypto3.createDecipheriv("aes-256-gcm", getOAuthHandoffKey(), iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+    const parsed = JSON.parse(decrypted);
+    if (typeof parsed.jti !== "string" || typeof parsed.accessToken !== "string" || typeof parsed.refreshToken !== "string" || typeof parsed.exp !== "number") {
+      return null;
+    }
+    const now = Date.now();
+    for (const [k, exp] of consumedHandoffJtis.entries()) {
+      if (exp <= now) {
+        consumedHandoffJtis.delete(k);
+      }
+    }
+    if (parsed.exp <= now || consumedHandoffJtis.has(parsed.jti)) {
+      return null;
+    }
+    consumedHandoffJtis.set(parsed.jti, parsed.exp);
+    return {
+      accessToken: parsed.accessToken,
+      refreshToken: parsed.refreshToken
+    };
+  } catch {
+    return null;
+  }
+}
+function escapeJsonForInlineScript(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
+}
+function renderOAuthPopupBridgeHtml(opts) {
+  const safePayload = escapeJsonForInlineScript({
+    type: opts.handoffToken ? "ydc-oauth-handoff" : "ydc-oauth-error",
+    handoffToken: opts.handoffToken,
+    reason: opts.errorReason
+  });
+  const isSuccess = Boolean(opts.handoffToken);
+  const title = isSuccess ? "\u062A\u0645 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644 \u0628\u0646\u062C\u0627\u062D" : "\u062A\u0639\u0630\u0631 \u0625\u0643\u0645\u0627\u0644 \u0627\u0644\u0645\u0635\u0627\u062F\u0642\u0629";
+  const subtitle = isSuccess ? "\u062C\u0627\u0631\u064A \u0645\u0632\u0627\u0645\u0646\u0629 \u0627\u0644\u062C\u0644\u0633\u0629 \u0645\u0639 \u0646\u0627\u0641\u0630\u0629 \u0627\u0644\u0645\u0646\u0635\u0629 \u0648\u0625\u063A\u0644\u0627\u0642 \u0647\u0630\u0647 \u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u062A\u0644\u0642\u0627\u0626\u064A\u0627\u064B..." : "\u064A\u0645\u0643\u0646\u0643 \u0625\u063A\u0644\u0627\u0642 \u0647\u0630\u0647 \u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u0648\u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u062C\u062F\u062F\u0627\u064B \u0645\u0646 \u0635\u0641\u062D\u0629 \u0627\u0644\u062F\u062E\u0648\u0644.";
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${title} | Yemen Devs</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 24px; }
+    .card { max-width: 420px; width: 100%; background: #1e293b; border: 1px solid rgba(148,163,184,.25); border-radius: 16px; padding: 24px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+    h1 { margin: 0 0 10px; font-size: 18px; }
+    p { margin: 0 0 18px; font-size: 14px; color: #cbd5e1; line-height: 1.6; }
+    a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #14b8a6; color: #042f2e; font-weight: 700; text-decoration: none; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${title}</h1>
+    <p>${subtitle}</p>
+    <a href="${isSuccess ? "/settings/profile" : "/login?oauth=error"}">${isSuccess ? "\u0627\u0644\u0627\u0646\u062A\u0642\u0627\u0644 \u0625\u0644\u0649 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A" : "\u0627\u0644\u0639\u0648\u062F\u0629 \u0644\u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644"}</a>
+  </div>
+  <script>
+    (function () {
+      var msg = ${safePayload};
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(msg, window.location.origin);
+          setTimeout(function () { window.close(); }, 250);
+          return;
+        }
+      } catch (e) {}
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          var ch = new BroadcastChannel('ydc_auth_channel');
+          ch.postMessage(msg);
+          ch.close();
+        }
+      } catch (e) {}
+      setTimeout(function () {
+        window.location.replace(${isSuccess ? "'/settings/profile'" : "'/login?oauth=error'"});
+      }, 600);
+    })();
+  </script>
+</body>
+</html>`;
 }
 function signPkcePayload(entries) {
   const payloadB64 = Buffer.from(JSON.stringify(entries), "utf8").toString("base64url");
@@ -4982,11 +5339,14 @@ function createApiApp(customContainer) {
   }
   app2.get("/api/health", (_req, res) => {
     const creds = resolveSupabaseServerCredentials();
+    const hasServiceRole = Boolean(
+      creds.serviceRoleKey && creds.serviceRoleKey !== creds.anonKey && !creds.serviceRoleKey.startsWith("sb_publishable_")
+    );
     res.json({
       ok: true,
       mode: container.mode,
       supabaseConfigured: Boolean(creds.url && creds.anonKey),
-      hasServiceRole: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY),
+      hasServiceRole,
       nodeEnv: process.env.NODE_ENV,
       serverTime: (/* @__PURE__ */ new Date()).toISOString()
     });
@@ -5002,7 +5362,11 @@ function createApiApp(customContainer) {
       return;
     }
     try {
-      const result = await container.authUseCases.register(parsed.data);
+      const appUrl = resolveAppUrl(req);
+      const result = await container.authUseCases.register({
+        ...parsed.data,
+        appUrl
+      });
       if (!result.requiresEmailVerification && result.accessToken && result.refreshToken) {
         setSessionCookies(req, res, result.accessToken, result.refreshToken);
       }
@@ -5022,7 +5386,7 @@ function createApiApp(customContainer) {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u0625\u062A\u0645\u0627\u0645 \u0627\u0644\u062A\u0633\u062C\u064A\u0644";
-      const status = message.includes("\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644") ? 409 : 400;
+      const status = message.includes("\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644") ? 409 : message.includes("\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F") ? 429 : 400;
       res.status(status).json({ ok: false, error: message });
     }
   });
@@ -5033,13 +5397,103 @@ function createApiApp(customContainer) {
       return;
     }
     try {
-      const result = await container.authUseCases.verifyEmail(parsed.data.token);
-      res.json({ ok: true, data: result });
+      const result = await container.authUseCases.verifyEmail(
+        parsed.data.token,
+        parsed.data.type
+      );
+      if (result.accessToken && result.refreshToken) {
+        setSessionCookies(req, res, result.accessToken, result.refreshToken);
+      }
+      res.json({
+        ok: true,
+        data: {
+          verified: result.verified,
+          ...result.user ? { user: result.user } : {}
+        }
+      });
     } catch (err) {
       res.status(400).json({
         ok: false,
         error: err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A"
       });
+    }
+  });
+  app2.post("/api/auth/resend-verification", async (req, res) => {
+    if (!enforceAuthIpAndEmailRateLimit("resend", req, res)) return;
+    const parsed = resendVerificationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D"
+      });
+      return;
+    }
+    try {
+      const appUrl = resolveAppUrl(req);
+      const result = await container.authUseCases.resendVerification(parsed.data.email, appUrl);
+      res.json({ ok: true, data: result });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u0625\u0639\u0627\u062F\u0629 \u0625\u0631\u0633\u0627\u0644 \u0631\u0627\u0628\u0637 \u0627\u0644\u062A\u062D\u0642\u0642";
+      const status = message.includes("\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F") ? 429 : 400;
+      res.status(status).json({ ok: false, error: message });
+    }
+  });
+  app2.post("/api/auth/session-exchange", async (req, res) => {
+    const parsed = exchangeSessionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ ok: false, error: "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062C\u0644\u0633\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629" });
+      return;
+    }
+    try {
+      const result = await container.authUseCases.establishSessionFromTokens(
+        parsed.data.accessToken,
+        parsed.data.refreshToken
+      );
+      if (result.accessToken && result.refreshToken) {
+        setSessionCookies(req, res, result.accessToken, result.refreshToken);
+      } else if (result.accessToken) {
+        setSessionCookies(req, res, result.accessToken, result.accessToken);
+      }
+      const role = await container.adminRepository.getRoleByUserId(result.user.id, result.accessToken).catch(() => result.user.isAdmin ? "admin" : "user");
+      res.json({
+        ok: true,
+        data: { user: { ...result.user, role, isAdmin: role === "admin" || result.user.isAdmin } }
+      });
+    } catch (err) {
+      res.status(401).json({
+        ok: false,
+        error: err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u062A\u0641\u0639\u064A\u0644 \u0627\u0644\u062C\u0644\u0633\u0629"
+      });
+    }
+  });
+  app2.post("/api/auth/oauth-handoff", async (req, res) => {
+    const parsed = oauthHandoffSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ ok: false, error: "\u0631\u0645\u0632 \u062A\u0633\u0644\u064A\u0645 \u0627\u0644\u0645\u0635\u0627\u062F\u0642\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D" });
+      return;
+    }
+    const tokens = consumeOAuthHandoffToken(parsed.data.handoffToken);
+    if (!tokens) {
+      res.status(401).json({
+        ok: false,
+        error: "\u0627\u0646\u062A\u0647\u062A \u0635\u0644\u0627\u062D\u064A\u0629 \u062C\u0644\u0633\u0629 \u0627\u0644\u0631\u0628\u0637 \u0627\u0644\u0645\u0624\u0642\u062A\u0629 \u0623\u0648 \u062A\u0645 \u0627\u0633\u062A\u062E\u062F\u0627\u0645\u0647\u0627 \u0645\u0633\u0628\u0642\u0627\u064B."
+      });
+      return;
+    }
+    try {
+      const user = await container.authUseCases.getCurrentUser(tokens.accessToken);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "\u062A\u0639\u0630\u0631 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u062C\u0644\u0633\u0629 \u0627\u0644\u062F\u062E\u0648\u0644" });
+        return;
+      }
+      setSessionCookies(req, res, tokens.accessToken, tokens.refreshToken);
+      const role = await container.adminRepository.getRoleByUserId(user.id, tokens.accessToken).catch(() => user.isAdmin ? "admin" : "user");
+      res.json({
+        ok: true,
+        data: { user: { ...user, role, isAdmin: role === "admin" || user.isAdmin } }
+      });
+    } catch {
+      res.status(401).json({ ok: false, error: "\u062A\u0639\u0630\u0631 \u0625\u0643\u0645\u0627\u0644 \u062A\u0633\u0644\u064A\u0645 \u0627\u0644\u062C\u0644\u0633\u0629" });
     }
   });
   app2.post("/api/auth/login", async (req, res) => {
@@ -5127,7 +5581,8 @@ function createApiApp(customContainer) {
       res.status(400).json({ ok: false, error: "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D" });
       return;
     }
-    const result = await container.authUseCases.requestPasswordReset(parsed.data.email);
+    const appUrl = resolveAppUrl(req);
+    const result = await container.authUseCases.requestPasswordReset(parsed.data.email, appUrl);
     res.json({
       ok: true,
       data: {
@@ -5148,7 +5603,8 @@ function createApiApp(customContainer) {
     try {
       await container.authUseCases.confirmPasswordReset(
         parsed.data.token,
-        parsed.data.password
+        parsed.data.password,
+        parsed.data.accessToken
       );
       res.json({ ok: true, data: { reset: true } });
     } catch (err) {
@@ -5159,6 +5615,7 @@ function createApiApp(customContainer) {
     }
   });
   app2.get("/api/auth/google", async (req, res) => {
+    const isPopup = req.query.popup === "1";
     if (!container.authContract.getGoogleAuthUrl) {
       res.redirect("/login?oauth=demo-unavailable");
       return;
@@ -5171,6 +5628,9 @@ function createApiApp(customContainer) {
         pkce.storage
       );
       const entries = pkce.exportEntries();
+      if (isPopup) {
+        entries.__ydc_popup = "1";
+      }
       if (Object.keys(entries).length > 0) {
         const secure = isHttpsRequest(req);
         res.cookie(OAUTH_PKCE_COOKIE, signPkcePayload(entries), {
@@ -5183,11 +5643,17 @@ function createApiApp(customContainer) {
         });
       }
       res.redirect(redirectUrl);
-    } catch {
-      res.redirect("/login?oauth=error");
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "oauth_init_failed";
+      if (isPopup) {
+        res.status(400).type("html").send(renderOAuthPopupBridgeHtml({ handoffToken: null, errorReason: reason }));
+        return;
+      }
+      res.redirect(`/login?oauth=error&reason=${encodeURIComponent(reason)}`);
     }
   });
   app2.get("/api/auth/github", async (req, res) => {
+    const isPopup = req.query.popup === "1";
     if (!container.authContract.getGitHubAuthUrl) {
       res.redirect("/login?oauth=demo-unavailable");
       return;
@@ -5200,6 +5666,9 @@ function createApiApp(customContainer) {
         pkce.storage
       );
       const entries = pkce.exportEntries();
+      if (isPopup) {
+        entries.__ydc_popup = "1";
+      }
       if (Object.keys(entries).length > 0) {
         const secure = isHttpsRequest(req);
         res.cookie(OAUTH_PKCE_COOKIE, signPkcePayload(entries), {
@@ -5212,15 +5681,24 @@ function createApiApp(customContainer) {
         });
       }
       res.redirect(redirectUrl);
-    } catch {
-      res.redirect("/login?oauth=error");
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "oauth_init_failed";
+      if (isPopup) {
+        res.status(400).type("html").send(renderOAuthPopupBridgeHtml({ handoffToken: null, errorReason: reason }));
+        return;
+      }
+      res.redirect(`/login?oauth=error&reason=${encodeURIComponent(reason)}`);
     }
   });
   async function handleOAuthCallback(req, res) {
     const oauthError = typeof req.query.error === "string" ? req.query.error : "";
+    const oauthErrorDesc = typeof req.query.error_description === "string" ? req.query.error_description : "";
     const code = typeof req.query.code === "string" ? req.query.code : "";
     const secure = isHttpsRequest(req);
     const rawPkceCookie = req.cookies?.[OAUTH_PKCE_COOKIE];
+    const pkceEntries = verifyPkcePayload(rawPkceCookie);
+    const isPopup = pkceEntries.__ydc_popup === "1" || req.query.popup === "1";
+    delete pkceEntries.__ydc_popup;
     res.clearCookie(OAUTH_PKCE_COOKIE, {
       path: "/api/auth",
       httpOnly: true,
@@ -5229,19 +5707,36 @@ function createApiApp(customContainer) {
       partitioned: secure ? true : void 0
     });
     if (oauthError || !code || !container.authContract.exchangeOAuthCode) {
-      res.redirect("/login?oauth=error");
+      const reason = oauthErrorDesc || oauthError || "missing_oauth_code";
+      if (isPopup) {
+        res.status(400).type("html").send(renderOAuthPopupBridgeHtml({ handoffToken: null, errorReason: reason }));
+        return;
+      }
+      res.redirect(`/login?oauth=error&reason=${encodeURIComponent(reason)}`);
       return;
     }
-    const pkceEntries = verifyPkcePayload(rawPkceCookie);
     const pkce = createCookieBackedPkceStorage(pkceEntries);
     try {
       const session = await container.authContract.exchangeOAuthCode(code, pkce.storage);
       if (session.accessToken && session.refreshToken) {
         setSessionCookies(req, res, session.accessToken, session.refreshToken);
       }
+      if (isPopup && session.accessToken && session.refreshToken) {
+        const handoffToken = encryptOAuthHandoffToken(
+          session.accessToken,
+          session.refreshToken
+        );
+        res.status(200).set("Cache-Control", "no-store").type("html").send(renderOAuthPopupBridgeHtml({ handoffToken, errorReason: null }));
+        return;
+      }
       res.redirect("/settings/profile");
-    } catch {
-      res.redirect("/login?oauth=error");
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "oauth_exchange_failed";
+      if (isPopup) {
+        res.status(400).type("html").send(renderOAuthPopupBridgeHtml({ handoffToken: null, errorReason: reason }));
+        return;
+      }
+      res.redirect(`/login?oauth=error&reason=${encodeURIComponent(reason)}`);
     }
   }
   app2.get("/api/auth/callback", async (req, res) => {

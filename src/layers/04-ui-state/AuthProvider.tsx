@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AuthUseCases, ProfileUseCases } from '../07-application';
 import type {
   ActiveSessionItem,
@@ -20,13 +20,20 @@ interface AuthContextValue {
     username: string;
     displayName: string;
   }) => Promise<{ requiresEmailVerification: boolean; demoVerificationToken?: string }>;
-  readonly verifyEmail: (token: string) => Promise<boolean>;
+  readonly verifyEmail: (token: string, type?: 'signup' | 'email') => Promise<boolean>;
+  readonly resendVerification: (email: string) => Promise<{ message: string }>;
+  readonly establishSessionFromTokens: (accessToken: string, refreshToken?: string) => Promise<void>;
+  readonly completeOAuthHandoff: (handoffToken: string) => Promise<void>;
   readonly login: (input: { email: string; password: string }) => Promise<void>;
   readonly logout: () => Promise<void>;
   readonly requestPasswordReset: (
     email: string,
   ) => Promise<{ message: string; demoResetToken?: string }>;
-  readonly confirmPasswordReset: (token: string, newPassword: string) => Promise<void>;
+  readonly confirmPasswordReset: (
+    token: string,
+    newPassword: string,
+    accessToken?: string,
+  ) => Promise<void>;
   readonly getPublicProfile: (username: string) => Promise<UserProfile | null>;
   readonly updateMyProfile: (payload: ProfileUpdatePayload) => Promise<UserProfile>;
   readonly uploadMyAvatar: (file: File) => Promise<{ avatarUrl: string; signedUrl: string }>;
@@ -64,6 +71,7 @@ export const AuthProvider: React.FC<{
   });
   const [myProfile, setMyProfile] = useState<UserProfile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const handledHandoffsRef = useRef<Set<string>>(new Set());
 
   const loadSessionAndProfile = useCallback(async () => {
     try {
@@ -163,11 +171,28 @@ export const AuthProvider: React.FC<{
   );
 
   const verifyEmail = useCallback(
-    async (token: string) => {
+    async (token: string, type?: 'signup' | 'email') => {
       setAuthError(null);
       try {
-        const res = await authUseCases.verifyEmail(token);
+        const res = await authUseCases.verifyEmail(token, type);
+        if (res.verified && res.user) {
+          await loadSessionAndProfile();
+        }
         return res.verified;
+      } catch (err) {
+        const msg = normalizeUserFacingError(err);
+        setAuthError(msg);
+        throw new Error(msg, { cause: err });
+      }
+    },
+    [authUseCases, loadSessionAndProfile],
+  );
+
+  const resendVerification = useCallback(
+    async (email: string) => {
+      setAuthError(null);
+      try {
+        return await authUseCases.resendVerification(email);
       } catch (err) {
         const msg = normalizeUserFacingError(err);
         setAuthError(msg);
@@ -176,6 +201,91 @@ export const AuthProvider: React.FC<{
     },
     [authUseCases],
   );
+
+  const establishSessionFromTokens = useCallback(
+    async (accessToken: string, refreshToken?: string) => {
+      setAuthError(null);
+      try {
+        const result = await authUseCases.establishSessionFromTokens(accessToken, refreshToken);
+        setSession({ isAuthenticated: true, user: result.user, loading: false });
+        const profile = await profileUseCases
+          .getProfileById(result.user.id)
+          .catch(() => null);
+        setMyProfile(profile);
+      } catch (err) {
+        const msg = normalizeUserFacingError(err);
+        setAuthError(msg);
+        throw new Error(msg, { cause: err });
+      }
+    },
+    [authUseCases, profileUseCases],
+  );
+
+  const completeOAuthHandoff = useCallback(
+    async (handoffToken: string) => {
+      if (!handoffToken || handledHandoffsRef.current.has(handoffToken)) {
+        return;
+      }
+      handledHandoffsRef.current.add(handoffToken);
+      setAuthError(null);
+      try {
+        const result = await authUseCases.completeOAuthHandoff(handoffToken);
+        setSession({ isAuthenticated: true, user: result.user, loading: false });
+        const profile = await profileUseCases
+          .getProfileById(result.user.id)
+          .catch(() => null);
+        setMyProfile(profile);
+      } catch (err) {
+        const msg = normalizeUserFacingError(err);
+        setAuthError(msg);
+        throw new Error(msg, { cause: err });
+      }
+    },
+    [authUseCases, profileUseCases],
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleBridgePayload = (raw: unknown) => {
+      if (!raw || typeof raw !== 'object') return;
+      const msg = raw as { type?: unknown; handoffToken?: unknown; reason?: unknown };
+      if (msg.type === 'ydc-oauth-handoff' && typeof msg.handoffToken === 'string') {
+        void completeOAuthHandoff(msg.handoffToken).catch(() => undefined);
+      } else if (msg.type === 'ydc-oauth-error') {
+        const reason = typeof msg.reason === 'string' && msg.reason.trim()
+          ? msg.reason.trim()
+          : 'تعذر إكمال المصادقة عبر المزود الخارجي.';
+        setAuthError(reason);
+      }
+    };
+
+    const onWindowMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      handleBridgePayload(event.data);
+    };
+
+    window.addEventListener('message', onWindowMessage);
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel('ydc_auth_channel');
+        channel.onmessage = (event) => handleBridgePayload(event.data);
+      }
+    } catch {
+      channel = null;
+    }
+
+    return () => {
+      window.removeEventListener('message', onWindowMessage);
+      try {
+        channel?.close();
+      } catch {
+        // ignore close errors
+      }
+    };
+  }, [completeOAuthHandoff]);
 
   const login = useCallback(
     async (input: { email: string; password: string }) => {
@@ -218,10 +328,10 @@ export const AuthProvider: React.FC<{
   );
 
   const confirmPasswordReset = useCallback(
-    async (token: string, newPassword: string) => {
+    async (token: string, newPassword: string, accessToken?: string) => {
       setAuthError(null);
       try {
-        await authUseCases.confirmPasswordReset(token, newPassword);
+        await authUseCases.confirmPasswordReset(token, newPassword, accessToken);
       } catch (err) {
         const msg = normalizeUserFacingError(err);
         setAuthError(msg);
@@ -325,6 +435,9 @@ export const AuthProvider: React.FC<{
     refreshUser: loadSessionAndProfile,
     register,
     verifyEmail,
+    resendVerification,
+    establishSessionFromTokens,
+    completeOAuthHandoff,
     login,
     logout,
     requestPasswordReset,

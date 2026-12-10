@@ -22,39 +22,74 @@ type CallbackPhase = 'verifying' | 'success' | 'error';
 
 export const AuthCallbackPage: React.FC<AuthCallbackPageProps> = ({ onNavigatePath }) => {
   const { isRtl } = useCommunityState();
-  const { session, refreshUser } = useAuth();
+  const { session, refreshUser, establishSessionFromTokens } = useAuth();
   const shouldReduceMotion = useReducedMotion();
 
-  const urlErrorMessage = useMemo(() => {
-    if (typeof window === 'undefined') return null;
+  const urlState = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return {
+        errorMessage: null as string | null,
+        code: '',
+        accessToken: '',
+        refreshToken: '',
+      };
+    }
     const params = new URLSearchParams(window.location.search);
-    const err = params.get('error');
-    const oauthErr = params.get('oauth');
-    const description = params.get('error_description');
+    const hashRaw = window.location.hash.startsWith('#')
+      ? window.location.hash.slice(1)
+      : window.location.hash;
+    const hash = new URLSearchParams(hashRaw);
 
-    if (description) return description;
-    if (err || oauthErr === 'error') {
-      return isRtl
+    const err = params.get('error') ?? hash.get('error');
+    const oauthErr = params.get('oauth');
+    const description =
+      params.get('error_description') ?? hash.get('error_description') ?? params.get('reason');
+
+    let errorMessage: string | null = null;
+    if (description) {
+      errorMessage = description;
+    } else if (err || oauthErr === 'error') {
+      errorMessage = isRtl
         ? 'تم إلغاء عملية المصادقة أو تعذر إكمال التحقق مع مزود الخدمة.'
         : 'Authentication was cancelled or could not be verified with the provider.';
-    }
-    if (oauthErr === 'demo-unavailable') {
-      return isRtl
+    } else if (oauthErr === 'demo-unavailable') {
+      errorMessage = isRtl
         ? 'المصادقة عبر المزود الخارجي تتطلب إعداد Supabase الإنتاجي.'
         : 'External OAuth requires production Supabase configuration.';
     }
-    return null;
+
+    return {
+      errorMessage,
+      code: params.get('code') ?? '',
+      accessToken: hash.get('access_token') ?? '',
+      refreshToken: hash.get('refresh_token') ?? '',
+    };
   }, [isRtl]);
 
+  const urlErrorMessage = urlState.errorMessage;
   const [hasRefreshed, setHasRefreshed] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [pendingProvider, setPendingProvider] = useState<'google' | 'github' | null>(null);
 
   useEffect(() => {
-    if (urlErrorMessage) return;
+    if (urlErrorMessage || typeof window === 'undefined') return;
+
+    if (urlState.code) {
+      window.location.replace(`/api/auth/callback${window.location.search}`);
+      return;
+    }
 
     let cancelled = false;
-    refreshUser()
+    const finish = urlState.accessToken
+      ? establishSessionFromTokens(
+          urlState.accessToken,
+          urlState.refreshToken || undefined,
+        ).then(() => {
+          window.history.replaceState(null, '', '/auth/callback');
+        })
+      : refreshUser();
+
+    finish
       .then(() => {
         if (!cancelled) {
           setHasRefreshed(true);
@@ -76,7 +111,15 @@ export const AuthCallbackPage: React.FC<AuthCallbackPageProps> = ({ onNavigatePa
     return () => {
       cancelled = true;
     };
-  }, [isRtl, refreshUser, urlErrorMessage]);
+  }, [
+    establishSessionFromTokens,
+    isRtl,
+    refreshUser,
+    urlErrorMessage,
+    urlState.accessToken,
+    urlState.code,
+    urlState.refreshToken,
+  ]);
 
   const phase: CallbackPhase = useMemo(() => {
     if (urlErrorMessage || refreshError) return 'error';

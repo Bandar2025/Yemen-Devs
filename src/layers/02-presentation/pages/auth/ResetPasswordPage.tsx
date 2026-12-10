@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Button, Input, PasswordInput } from '../../../03-design-system';
 import { useAuth, useCommunityState } from '../../../04-ui-state';
@@ -12,25 +12,50 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onNavigate
   const { isRtl } = useCommunityState();
   const { confirmPasswordReset } = useAuth();
 
-  const initialToken = useMemo(() => {
-    if (typeof window === 'undefined') return '';
+  const initialResetParams = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return { token: '', accessToken: '', errorDescription: '' };
+    }
     const params = new URLSearchParams(window.location.search);
-    return params.get('token') ?? params.get('token_hash') ?? '';
+    const hashRaw = window.location.hash.startsWith('#')
+      ? window.location.hash.slice(1)
+      : window.location.hash;
+    const hash = new URLSearchParams(hashRaw);
+    return {
+      token: params.get('token') ?? params.get('token_hash') ?? params.get('code') ?? '',
+      accessToken: hash.get('access_token') ?? '',
+      errorDescription:
+        params.get('error_description') ?? hash.get('error_description') ?? '',
+    };
   }, []);
 
-  const [token, setToken] = useState(initialToken);
+  const [token, setToken] = useState(initialResetParams.token);
+  const [hashAccessToken, setHashAccessToken] = useState(initialResetParams.accessToken);
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    initialResetParams.errorDescription || null,
+  );
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && initialResetParams.accessToken && window.location.hash) {
+      window.history.replaceState(null, '', '/reset-password');
+    }
+  }, [initialResetParams.accessToken]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      await confirmPasswordReset(token, password);
+      await confirmPasswordReset(
+        token || (hashAccessToken ? 'recovery-session' : ''),
+        password,
+        hashAccessToken || undefined,
+      );
       setDone(true);
+      setHashAccessToken('');
     } catch (err) {
       setError(
         err instanceof Error
@@ -105,14 +130,16 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onNavigate
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 text-start">
-          <Input
-            id="reset-token"
-            type="text"
-            label={isRtl ? 'رمز الاستعادة' : 'Reset Token'}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            required
-          />
+          {!hashAccessToken ? (
+            <Input
+              id="reset-token"
+              type="text"
+              label={isRtl ? 'رمز الاستعادة' : 'Reset Token'}
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              required
+            />
+          ) : null}
           <PasswordInput
             id="reset-password"
             label={isRtl ? 'كلمة المرور الجديدة' : 'New Password'}

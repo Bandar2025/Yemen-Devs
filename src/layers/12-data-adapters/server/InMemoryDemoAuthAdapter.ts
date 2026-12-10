@@ -374,8 +374,16 @@ export class InMemoryDemoAuthAdapter
     };
   }
 
-  async confirmPasswordReset(token: string, newPassword: string): Promise<void> {
-    const userId = this.resetTokens.get(token);
+  async confirmPasswordReset(
+    token: string,
+    newPassword: string,
+    accessToken?: string,
+  ): Promise<void> {
+    let userId = token ? this.resetTokens.get(token) : undefined;
+    if (!userId && accessToken) {
+      const session = this.sessionsByAccess.get(accessToken);
+      userId = session?.userId;
+    }
     if (!userId) {
       throw new Error('رابط استعادة كلمة المرور غير صالح أو منتهي الصلاحية');
     }
@@ -385,10 +393,19 @@ export class InMemoryDemoAuthAdapter
     }
     account.passwordHash = hashPassword(newPassword);
     account.updatedAt = new Date().toISOString();
-    this.resetTokens.delete(token);
+    if (token) {
+      this.resetTokens.delete(token);
+    }
   }
 
-  async verifyEmail(token: string): Promise<{ verified: boolean }> {
+  async verifyEmail(
+    token: string,
+  ): Promise<{
+    verified: boolean;
+    user?: UserSession;
+    accessToken?: string;
+    refreshToken?: string;
+  }> {
     const userId = this.verificationTokens.get(token);
     if (!userId) {
       throw new Error('رمز التحقق غير صالح أو منتهي الصلاحية');
@@ -400,7 +417,37 @@ export class InMemoryDemoAuthAdapter
     account.emailVerified = true;
     account.updatedAt = new Date().toISOString();
     this.verificationTokens.delete(token);
-    return { verified: true };
+    const session = this.createSession(account.id);
+    return {
+      verified: true,
+      user: this.toUserSession(account),
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+    };
+  }
+
+  async resendVerification(email: string): Promise<{ message: string }> {
+    const account = this.findAccountByEmail(email);
+    if (account && !account.emailVerified && account.deletedAt === null) {
+      const token = `verify_${crypto.randomUUID()}`;
+      this.verificationTokens.set(token, account.id);
+    }
+    return {
+      message: 'إذا كان البريد مسجلاً وبانتظار التفعيل، فستصلك رسالة تأكيد جديدة.',
+    };
+  }
+
+  async establishSessionFromTokens(accessToken: string): Promise<AuthSessionResult> {
+    const user = await this.getCurrentUser(accessToken);
+    if (!user) {
+      throw new Error('تعذر التحقق من جلسة الدخول');
+    }
+    const existing = this.sessionsByAccess.get(accessToken);
+    return {
+      user,
+      accessToken,
+      refreshToken: existing?.refreshToken,
+    };
   }
 
   async getGoogleAuthUrl(redirectTo: string): Promise<string> {

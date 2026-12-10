@@ -18,7 +18,7 @@ import {
   useAuth,
   useCommunityState,
 } from './layers/04-ui-state';
-import { useAppRouter, type StandaloneRouteMatch } from './layers/05-routing';
+import { matchStandalonePath, useAppRouter, type StandaloneRouteMatch } from './layers/05-routing';
 import type { RouteId } from './layers/08-domain';
 
 const DiscussionsPage = lazy(() =>
@@ -209,6 +209,35 @@ const AppContent: React.FC<{
   const [composerSignal, setComposerSignal] = useState(0);
   const [launchOpen, setLaunchOpen] = useState(true);
 
+  const effectiveStandaloneRoute = useMemo<StandaloneRouteMatch | null>(() => {
+    if (standaloneRoute) return standaloneRoute;
+    if (typeof window === 'undefined' || window.location.pathname !== '/') {
+      return null;
+    }
+    const search = new URLSearchParams(window.location.search);
+    const hashRaw = window.location.hash.startsWith('#')
+      ? window.location.hash.slice(1)
+      : window.location.hash;
+    const hash = new URLSearchParams(hashRaw);
+
+    const type = search.get('type') ?? hash.get('type');
+    if (type === 'recovery') {
+      return matchStandalonePath('/reset-password');
+    }
+    if (type === 'signup' || type === 'email' || search.has('token_hash')) {
+      return matchStandalonePath('/verify-email');
+    }
+    if (
+      search.has('code') ||
+      hash.has('access_token') ||
+      search.has('error_description') ||
+      hash.has('error_description')
+    ) {
+      return matchStandalonePath('/auth/callback');
+    }
+    return null;
+  }, [standaloneRoute]);
+
   const handleFinishLaunch = () => {
     setLaunchOpen(false);
   };
@@ -293,13 +322,13 @@ const AppContent: React.FC<{
     }
   };
 
-  const isAdminStandalone = Boolean(standaloneRoute?.id.startsWith('admin-'));
-  const routeKey = standaloneRoute?.path ?? currentRoute.id;
+  const isAdminStandalone = Boolean(effectiveStandaloneRoute?.id.startsWith('admin-'));
+  const routeKey = effectiveStandaloneRoute?.path ?? currentRoute.id;
 
   return (
     <>
       <LaunchScreen open={launchOpen} isRtl={isRtl} onFinish={handleFinishLaunch} />
-      {isAdminStandalone && standaloneRoute ? (
+      {isAdminStandalone && effectiveStandaloneRoute ? (
         <RouteErrorBoundary
           isRtl={isRtl}
           resetKey={routeKey}
@@ -314,13 +343,13 @@ const AppContent: React.FC<{
               </div>
             }
           >
-            {renderStandalone(standaloneRoute)}
+            {renderStandalone(effectiveStandaloneRoute)}
           </Suspense>
         </RouteErrorBoundary>
       ) : (
         <AppShell
           currentRoute={currentRoute}
-          standaloneLabel={standaloneRoute}
+          standaloneLabel={effectiveStandaloneRoute}
           onNavigate={navigate}
           onNavigatePath={navigateToPath}
           onCreateNew={handleCreateNew}
@@ -331,7 +360,9 @@ const AppContent: React.FC<{
             onGoHome={() => navigate('home')}
           >
             <Suspense fallback={<SkeletonBlock lines={5} />}>
-              {standaloneRoute ? renderStandalone(standaloneRoute) : renderPage(currentRoute.id)}
+              {effectiveStandaloneRoute
+                ? renderStandalone(effectiveStandaloneRoute)
+                : renderPage(currentRoute.id)}
             </Suspense>
           </RouteErrorBoundary>
         </AppShell>

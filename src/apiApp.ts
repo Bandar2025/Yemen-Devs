@@ -22,10 +22,12 @@ import {
   createPostSchema,
   curatedContentSchema,
   detectImageMimeFromMagicBytes,
+  exchangeSessionSchema,
   globalSearchQuerySchema,
   loginSchema,
   MAX_AVATAR_BYTES,
   notificationIdSchema,
+  oauthHandoffSchema,
   postListQuerySchema,
   profileUpdateSchema,
   publicProfilesListQuerySchema,
@@ -33,6 +35,7 @@ import {
   registerSchema,
   reportCreateSchema,
   reportResolutionSchema,
+  resendVerificationSchema,
   resetConfirmSchema,
   resetRequestSchema,
   safeResourceIdSchema,
@@ -98,6 +101,27 @@ function resolveAppUrl(req: Request): string {
     const proto = isHttpsRequest(req) ? 'https' : 'http';
     return `${proto}://${forwardedHost}`;
   }
+  const originHeader = req.get('origin');
+  if (originHeader) {
+    try {
+      const originUrl = new URL(originHeader);
+      if (originUrl.protocol === 'https:' || isLocalHostHeader(originUrl.host)) {
+        return originUrl.origin;
+      }
+    } catch {
+      // ignore invalid origin
+    }
+  }
+  if (forwardedHost && isLocalHostHeader(forwardedHost) && !process.env.VERCEL) {
+    const referer = req.get('referer') || '';
+    if (
+      referer.startsWith(`http://${forwardedHost}`) ||
+      referer.startsWith(`https://${forwardedHost}`)
+    ) {
+      const proto = isHttpsRequest(req) ? 'https' : 'http';
+      return `${proto}://${forwardedHost}`;
+    }
+  }
   if (process.env.VITE_APP_URL) {
     return process.env.VITE_APP_URL.replace(/\/+$/, '');
   }
@@ -112,6 +136,151 @@ function resolveAppUrl(req: Request): string {
     return `https://${process.env.VERCEL_URL}`;
   }
   return `http://localhost:${process.env.PORT || 3000}`;
+}
+
+function getOAuthHandoffKey(): Buffer {
+  return crypto
+    .createHash('sha256')
+    .update(`${getPkceSigningSecret()}:ydc_oauth_handoff_v1`)
+    .digest();
+}
+
+const consumedHandoffJtis = new Map<string, number>();
+
+function encryptOAuthHandoffToken(accessToken: string, refreshToken: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getOAuthHandoffKey(), iv);
+  const payload = JSON.stringify({
+    jti: crypto.randomUUID(),
+    accessToken,
+    refreshToken,
+    exp: Date.now() + 90_000,
+  });
+  const encrypted = Buffer.concat([cipher.update(payload, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`;
+}
+
+function consumeOAuthHandoffToken(
+  rawToken: string,
+): { accessToken: string; refreshToken: string } | null {
+  const parts = rawToken.split('.');
+  if (parts.length !== 3) return null;
+  const [ivB64, tagB64, dataB64] = parts;
+  if (!ivB64 || !tagB64 || !dataB64) return null;
+
+  try {
+    const iv = Buffer.from(ivB64, 'base64url');
+    const tag = Buffer.from(tagB64, 'base64url');
+    const encrypted = Buffer.from(dataB64, 'base64url');
+    if (iv.length !== 12 || tag.length !== 16) return null;
+
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getOAuthHandoffKey(), iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    const parsed = JSON.parse(decrypted) as {
+      jti?: unknown;
+      accessToken?: unknown;
+      refreshToken?: unknown;
+      exp?: unknown;
+    };
+
+    if (
+      typeof parsed.jti !== 'string' ||
+      typeof parsed.accessToken !== 'string' ||
+      typeof parsed.refreshToken !== 'string' ||
+      typeof parsed.exp !== 'number'
+    ) {
+      return null;
+    }
+
+    const now = Date.now();
+    for (const [k, exp] of consumedHandoffJtis.entries()) {
+      if (exp <= now) {
+        consumedHandoffJtis.delete(k);
+      }
+    }
+
+    if (parsed.exp <= now || consumedHandoffJtis.has(parsed.jti)) {
+      return null;
+    }
+
+    consumedHandoffJtis.set(parsed.jti, parsed.exp);
+    return {
+      accessToken: parsed.accessToken,
+      refreshToken: parsed.refreshToken,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function escapeJsonForInlineScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+}
+
+function renderOAuthPopupBridgeHtml(opts: {
+  handoffToken: string | null;
+  errorReason: string | null;
+}): string {
+  const safePayload = escapeJsonForInlineScript({
+    type: opts.handoffToken ? 'ydc-oauth-handoff' : 'ydc-oauth-error',
+    handoffToken: opts.handoffToken,
+    reason: opts.errorReason,
+  });
+  const isSuccess = Boolean(opts.handoffToken);
+  const title = isSuccess ? 'تم تسجيل الدخول بنجاح' : 'تعذر إكمال المصادقة';
+  const subtitle = isSuccess
+    ? 'جاري مزامنة الجلسة مع نافذة المنصة وإغلاق هذه النافذة تلقائياً...'
+    : 'يمكنك إغلاق هذه النافذة والمحاولة مجدداً من صفحة الدخول.';
+
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${title} | Yemen Devs</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 24px; }
+    .card { max-width: 420px; width: 100%; background: #1e293b; border: 1px solid rgba(148,163,184,.25); border-radius: 16px; padding: 24px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+    h1 { margin: 0 0 10px; font-size: 18px; }
+    p { margin: 0 0 18px; font-size: 14px; color: #cbd5e1; line-height: 1.6; }
+    a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #14b8a6; color: #042f2e; font-weight: 700; text-decoration: none; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${title}</h1>
+    <p>${subtitle}</p>
+    <a href="${isSuccess ? '/settings/profile' : '/login?oauth=error'}">${isSuccess ? 'الانتقال إلى الملف الشخصي' : 'العودة لتسجيل الدخول'}</a>
+  </div>
+  <script>
+    (function () {
+      var msg = ${safePayload};
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(msg, window.location.origin);
+          setTimeout(function () { window.close(); }, 250);
+          return;
+        }
+      } catch (e) {}
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          var ch = new BroadcastChannel('ydc_auth_channel');
+          ch.postMessage(msg);
+          ch.close();
+        }
+      } catch (e) {}
+      setTimeout(function () {
+        window.location.replace(${isSuccess ? "'/settings/profile'" : "'/login?oauth=error'"});
+      }, 600);
+    })();
+  </script>
+</body>
+</html>`;
 }
 
 function signPkcePayload(entries: Record<string, string>): string {
@@ -386,11 +555,16 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
   // ── Health check ──
   app.get('/api/health', (_req, res) => {
     const creds = resolveSupabaseServerCredentials();
+    const hasServiceRole = Boolean(
+      creds.serviceRoleKey &&
+        creds.serviceRoleKey !== creds.anonKey &&
+        !creds.serviceRoleKey.startsWith('sb_publishable_'),
+    );
     res.json({
       ok: true,
       mode: container.mode,
       supabaseConfigured: Boolean(creds.url && creds.anonKey),
-      hasServiceRole: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY),
+      hasServiceRole,
       nodeEnv: process.env.NODE_ENV,
       serverTime: new Date().toISOString(),
     });
@@ -409,7 +583,11 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     }
 
     try {
-      const result = await container.authUseCases.register(parsed.data);
+      const appUrl = resolveAppUrl(req);
+      const result = await container.authUseCases.register({
+        ...parsed.data,
+        appUrl,
+      });
       if (!result.requiresEmailVerification && result.accessToken && result.refreshToken) {
         setSessionCookies(req, res, result.accessToken, result.refreshToken);
       }
@@ -431,7 +609,11 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'تعذر إتمام التسجيل';
-      const status = message.includes('مستخدم بالفعل') ? 409 : 400;
+      const status = message.includes('مستخدم بالفعل')
+        ? 409
+        : message.includes('تجاوز الحد')
+          ? 429
+          : 400;
       res.status(status).json({ ok: false, error: message });
     }
   });
@@ -444,13 +626,114 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     }
 
     try {
-      const result = await container.authUseCases.verifyEmail(parsed.data.token);
-      res.json({ ok: true, data: result });
+      const result = await container.authUseCases.verifyEmail(
+        parsed.data.token,
+        parsed.data.type,
+      );
+      if (result.accessToken && result.refreshToken) {
+        setSessionCookies(req, res, result.accessToken, result.refreshToken);
+      }
+      res.json({
+        ok: true,
+        data: {
+          verified: result.verified,
+          ...(result.user ? { user: result.user } : {}),
+        },
+      });
     } catch (err) {
       res.status(400).json({
         ok: false,
         error: err instanceof Error ? err.message : 'تعذر التحقق من البريد الإلكتروني',
       });
+    }
+  });
+
+  app.post('/api/auth/resend-verification', async (req: Request, res: Response) => {
+    if (!enforceAuthIpAndEmailRateLimit('resend', req, res)) return;
+    const parsed = resendVerificationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'البريد الإلكتروني غير صالح',
+      });
+      return;
+    }
+
+    try {
+      const appUrl = resolveAppUrl(req);
+      const result = await container.authUseCases.resendVerification(parsed.data.email, appUrl);
+      res.json({ ok: true, data: result });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'تعذر إعادة إرسال رابط التحقق';
+      const status = message.includes('تجاوز الحد') ? 429 : 400;
+      res.status(status).json({ ok: false, error: message });
+    }
+  });
+
+  app.post('/api/auth/session-exchange', async (req: Request, res: Response) => {
+    const parsed = exchangeSessionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ ok: false, error: 'بيانات الجلسة غير صالحة' });
+      return;
+    }
+
+    try {
+      const result = await container.authUseCases.establishSessionFromTokens(
+        parsed.data.accessToken,
+        parsed.data.refreshToken,
+      );
+      if (result.accessToken && result.refreshToken) {
+        setSessionCookies(req, res, result.accessToken, result.refreshToken);
+      } else if (result.accessToken) {
+        setSessionCookies(req, res, result.accessToken, result.accessToken);
+      }
+      const role = await container.adminRepository
+        .getRoleByUserId(result.user.id, result.accessToken)
+        .catch(() => (result.user.isAdmin ? ('admin' as const) : ('user' as const)));
+      res.json({
+        ok: true,
+        data: { user: { ...result.user, role, isAdmin: role === 'admin' || result.user.isAdmin } },
+      });
+    } catch (err) {
+      res.status(401).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر تفعيل الجلسة',
+      });
+    }
+  });
+
+  app.post('/api/auth/oauth-handoff', async (req: Request, res: Response) => {
+    const parsed = oauthHandoffSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ ok: false, error: 'رمز تسليم المصادقة غير صالح' });
+      return;
+    }
+
+    const tokens = consumeOAuthHandoffToken(parsed.data.handoffToken);
+    if (!tokens) {
+      res.status(401).json({
+        ok: false,
+        error: 'انتهت صلاحية جلسة الربط المؤقتة أو تم استخدامها مسبقاً.',
+      });
+      return;
+    }
+
+    try {
+      const user = await container.authUseCases.getCurrentUser(tokens.accessToken);
+      if (!user) {
+        res.status(401).json({ ok: false, error: 'تعذر التحقق من جلسة الدخول' });
+        return;
+      }
+      setSessionCookies(req, res, tokens.accessToken, tokens.refreshToken);
+      const role = await container.adminRepository
+        .getRoleByUserId(user.id, tokens.accessToken)
+        .catch(() => (user.isAdmin ? ('admin' as const) : ('user' as const)));
+      res.json({
+        ok: true,
+        data: { user: { ...user, role, isAdmin: role === 'admin' || user.isAdmin } },
+      });
+    } catch {
+      res.status(401).json({ ok: false, error: 'تعذر إكمال تسليم الجلسة' });
     }
   });
 
@@ -554,7 +837,8 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
       return;
     }
 
-    const result = await container.authUseCases.requestPasswordReset(parsed.data.email);
+    const appUrl = resolveAppUrl(req);
+    const result = await container.authUseCases.requestPasswordReset(parsed.data.email, appUrl);
     res.json({
       ok: true,
       data: {
@@ -580,6 +864,7 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
       await container.authUseCases.confirmPasswordReset(
         parsed.data.token,
         parsed.data.password,
+        parsed.data.accessToken,
       );
       res.json({ ok: true, data: { reset: true } });
     } catch (err) {
@@ -591,6 +876,7 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
   });
 
   app.get('/api/auth/google', async (req: Request, res: Response) => {
+    const isPopup = req.query.popup === '1';
     if (!container.authContract.getGoogleAuthUrl) {
       res.redirect('/login?oauth=demo-unavailable');
       return;
@@ -603,6 +889,9 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         pkce.storage,
       );
       const entries = pkce.exportEntries();
+      if (isPopup) {
+        entries.__ydc_popup = '1';
+      }
       if (Object.keys(entries).length > 0) {
         const secure = isHttpsRequest(req);
         res.cookie(OAUTH_PKCE_COOKIE, signPkcePayload(entries), {
@@ -615,12 +904,21 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         });
       }
       res.redirect(redirectUrl);
-    } catch {
-      res.redirect('/login?oauth=error');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'oauth_init_failed';
+      if (isPopup) {
+        res
+          .status(400)
+          .type('html')
+          .send(renderOAuthPopupBridgeHtml({ handoffToken: null, errorReason: reason }));
+        return;
+      }
+      res.redirect(`/login?oauth=error&reason=${encodeURIComponent(reason)}`);
     }
   });
 
   app.get('/api/auth/github', async (req: Request, res: Response) => {
+    const isPopup = req.query.popup === '1';
     if (!container.authContract.getGitHubAuthUrl) {
       res.redirect('/login?oauth=demo-unavailable');
       return;
@@ -633,6 +931,9 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         pkce.storage,
       );
       const entries = pkce.exportEntries();
+      if (isPopup) {
+        entries.__ydc_popup = '1';
+      }
       if (Object.keys(entries).length > 0) {
         const secure = isHttpsRequest(req);
         res.cookie(OAUTH_PKCE_COOKIE, signPkcePayload(entries), {
@@ -645,16 +946,30 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         });
       }
       res.redirect(redirectUrl);
-    } catch {
-      res.redirect('/login?oauth=error');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'oauth_init_failed';
+      if (isPopup) {
+        res
+          .status(400)
+          .type('html')
+          .send(renderOAuthPopupBridgeHtml({ handoffToken: null, errorReason: reason }));
+        return;
+      }
+      res.redirect(`/login?oauth=error&reason=${encodeURIComponent(reason)}`);
     }
   });
 
   async function handleOAuthCallback(req: Request, res: Response): Promise<void> {
     const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+    const oauthErrorDesc =
+      typeof req.query.error_description === 'string' ? req.query.error_description : '';
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const secure = isHttpsRequest(req);
     const rawPkceCookie = req.cookies?.[OAUTH_PKCE_COOKIE] as string | undefined;
+
+    const pkceEntries = verifyPkcePayload(rawPkceCookie);
+    const isPopup = pkceEntries.__ydc_popup === '1' || req.query.popup === '1';
+    delete pkceEntries.__ydc_popup;
 
     res.clearCookie(OAUTH_PKCE_COOKIE, {
       path: '/api/auth',
@@ -665,11 +980,18 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     });
 
     if (oauthError || !code || !container.authContract.exchangeOAuthCode) {
-      res.redirect('/login?oauth=error');
+      const reason = oauthErrorDesc || oauthError || 'missing_oauth_code';
+      if (isPopup) {
+        res
+          .status(400)
+          .type('html')
+          .send(renderOAuthPopupBridgeHtml({ handoffToken: null, errorReason: reason }));
+        return;
+      }
+      res.redirect(`/login?oauth=error&reason=${encodeURIComponent(reason)}`);
       return;
     }
 
-    const pkceEntries = verifyPkcePayload(rawPkceCookie);
     const pkce = createCookieBackedPkceStorage(pkceEntries);
 
     try {
@@ -677,9 +999,31 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
       if (session.accessToken && session.refreshToken) {
         setSessionCookies(req, res, session.accessToken, session.refreshToken);
       }
+
+      if (isPopup && session.accessToken && session.refreshToken) {
+        const handoffToken = encryptOAuthHandoffToken(
+          session.accessToken,
+          session.refreshToken,
+        );
+        res
+          .status(200)
+          .set('Cache-Control', 'no-store')
+          .type('html')
+          .send(renderOAuthPopupBridgeHtml({ handoffToken, errorReason: null }));
+        return;
+      }
+
       res.redirect('/settings/profile');
-    } catch {
-      res.redirect('/login?oauth=error');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'oauth_exchange_failed';
+      if (isPopup) {
+        res
+          .status(400)
+          .type('html')
+          .send(renderOAuthPopupBridgeHtml({ handoffToken: null, errorReason: reason }));
+        return;
+      }
+      res.redirect(`/login?oauth=error&reason=${encodeURIComponent(reason)}`);
     }
   }
 

@@ -20,6 +20,7 @@ import type {
   IAuthContract,
   RefreshSessionResult,
   RegisterResult,
+  VerifyEmailResult,
 } from '../11-repository-contracts';
 
 export interface AuthUseCasesDeps {
@@ -41,16 +42,22 @@ export class AuthUseCases {
     password: string;
     username: string;
     displayName: string;
+    appUrl?: string;
   }): Promise<RegisterResult> {
     const parsed = registerSchema.safeParse({
-      ...input,
+      email: input.email,
+      password: input.password,
       username: normalizeUsername(input.username),
+      displayName: input.displayName,
     });
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? 'بيانات التسجيل غير صالحة');
     }
 
-    const result = await this.auth.register(parsed.data);
+    const result = await this.auth.register({
+      ...parsed.data,
+      appUrl: input.appUrl,
+    });
     await this.auditLogger?.recordEvent({
       actorId: result.user.id,
       action: 'auth.register',
@@ -90,28 +97,77 @@ export class AuthUseCases {
 
   async requestPasswordReset(
     email: string,
+    appUrl?: string,
   ): Promise<{ message: string; demoResetToken?: string }> {
     const parsed = resetRequestSchema.safeParse({ email });
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? 'البريد الإلكتروني غير صالح');
     }
-    return this.auth.requestPasswordReset(parsed.data.email);
+    return this.auth.requestPasswordReset(parsed.data.email, appUrl);
   }
 
-  async confirmPasswordReset(token: string, newPassword: string): Promise<void> {
-    const parsed = resetConfirmSchema.safeParse({ token, password: newPassword });
+  async confirmPasswordReset(
+    token: string,
+    newPassword: string,
+    accessToken?: string,
+  ): Promise<void> {
+    const parsed = resetConfirmSchema.safeParse({ token, accessToken, password: newPassword });
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? 'بيانات إعادة التعيين غير صالحة');
     }
-    await this.auth.confirmPasswordReset(parsed.data.token, parsed.data.password);
+    await this.auth.confirmPasswordReset(
+      parsed.data.token,
+      parsed.data.password,
+      parsed.data.accessToken,
+    );
   }
 
-  async verifyEmail(token: string): Promise<{ verified: boolean }> {
-    const parsed = verifyEmailSchema.safeParse({ token });
+  async verifyEmail(
+    token: string,
+    type?: 'signup' | 'email',
+  ): Promise<VerifyEmailResult> {
+    const parsed = verifyEmailSchema.safeParse({ token, type });
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? 'رمز التحقق مطلوب');
     }
-    return this.auth.verifyEmail(parsed.data.token);
+    return this.auth.verifyEmail(parsed.data.token, parsed.data.type);
+  }
+
+  async resendVerification(email: string, appUrl?: string): Promise<{ message: string }> {
+    const parsed = resetRequestSchema.safeParse({ email });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? 'البريد الإلكتروني غير صالح');
+    }
+    if (!this.auth.resendVerification) {
+      return {
+        message: 'إذا كان الحساب غير مفعّل بعد، فسيتم إرسال رابط التأكيد إلى بريدك الإلكتروني.',
+      };
+    }
+    return this.auth.resendVerification(parsed.data.email, appUrl);
+  }
+
+  async establishSessionFromTokens(
+    accessToken: string,
+    refreshToken?: string,
+  ): Promise<AuthSessionResult> {
+    if (!this.auth.establishSessionFromTokens) {
+      throw new Error('تبادل الجلسة غير مدعوم في هذا الوضع');
+    }
+    return this.auth.establishSessionFromTokens(accessToken, refreshToken);
+  }
+
+  async completeOAuthHandoff(handoffToken: string): Promise<AuthSessionResult> {
+    if (!this.auth.completeOAuthHandoff) {
+      throw new Error('تسليم جلسة المصادقة غير مدعوم في هذا الوضع');
+    }
+    const session = await this.auth.completeOAuthHandoff(handoffToken);
+    await this.auditLogger?.recordEvent({
+      actorId: session.user.id,
+      action: 'auth.oauth_handoff',
+      targetType: 'user',
+      targetId: session.user.id,
+    });
+    return session;
   }
 
   async changePassword(

@@ -46,13 +46,33 @@ export const resetRequestSchema = z.object({
   email: z.string().trim().email('البريد الإلكتروني غير صالح').max(255),
 });
 
-export const resetConfirmSchema = z.object({
-  token: z.string().trim().min(1, 'رمز الاستعادة مطلوب'),
-  password: passwordPolicySchema,
-});
+export const resetConfirmSchema = z
+  .object({
+    token: z.string().trim().optional().default(''),
+    accessToken: z.string().trim().min(20).max(8192).optional(),
+    password: passwordPolicySchema,
+  })
+  .refine((data) => Boolean(data.token || data.accessToken), {
+    message: 'رمز الاستعادة مطلوب',
+    path: ['token'],
+  });
 
 export const verifyEmailSchema = z.object({
   token: z.string().trim().min(1, 'رمز التحقق مطلوب'),
+  type: z.enum(['signup', 'email']).optional(),
+});
+
+export const resendVerificationSchema = z.object({
+  email: z.string().trim().email('البريد الإلكتروني غير صالح').max(255),
+});
+
+export const exchangeSessionSchema = z.object({
+  accessToken: z.string().trim().min(20, 'رمز الجلسة غير صالح').max(8192),
+  refreshToken: z.string().trim().min(10).max(2048).optional(),
+});
+
+export const oauthHandoffSchema = z.object({
+  handoffToken: z.string().trim().min(20, 'رمز تسليم المصادقة غير صالح').max(16384),
 });
 
 export const changePasswordSchema = z.object({

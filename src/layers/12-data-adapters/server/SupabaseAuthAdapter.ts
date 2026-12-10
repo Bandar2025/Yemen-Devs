@@ -13,6 +13,7 @@ import type {
   OAuthPkceStorage,
   RefreshSessionResult,
   RegisterResult,
+  VerifyEmailResult,
 } from '../../11-repository-contracts';
 
 export interface SupabaseAdapterConfig {
@@ -66,27 +67,37 @@ export class SupabaseAuthAdapter implements IAuthContract {
   ) {
     const rawUsername =
       (typeof userMetadata?.username === 'string' && userMetadata.username) ||
+      (typeof userMetadata?.user_name === 'string' && userMetadata.user_name) ||
+      (typeof userMetadata?.preferred_username === 'string' && userMetadata.preferred_username) ||
       normalizeUsername(email.split('@')[0] || 'yemeni_dev') ||
       'yemeni_dev';
     const suffix = userId.replace(/-/g, '').slice(0, 6);
-    const candidateUsername = normalizeUsername(rawUsername) || `dev_${suffix}`;
-    const displayName =
+    const normalizedCandidate = normalizeUsername(rawUsername);
+    const candidateUsername =
+      normalizedCandidate.length >= 3 ? normalizedCandidate.slice(0, 30) : `dev_${suffix}`;
+    const rawDisplayName =
       (typeof userMetadata?.display_name === 'string' && userMetadata.display_name) ||
       (typeof userMetadata?.full_name === 'string' && userMetadata.full_name) ||
       (typeof userMetadata?.name === 'string' && userMetadata.name) ||
+      email.split('@')[0] ||
       'مطور يمني';
+    const safeDisplayName =
+      rawDisplayName.trim().length >= 2 ? rawDisplayName.trim().slice(0, 60) : 'مطور يمني';
 
     // Try exact requested username first, fallback with suffix if already taken
     const firstAttempt = await userClient
       .from('profiles')
-      .insert({
-        id: userId,
-        username: candidateUsername.slice(0, 30),
-        display_name: displayName.slice(0, 60),
-        email,
-        is_public: true,
-        is_admin: false,
-      })
+      .upsert(
+        {
+          id: userId,
+          username: candidateUsername,
+          display_name: safeDisplayName,
+          email,
+          is_public: true,
+          is_admin: false,
+        },
+        { onConflict: 'id', ignoreDuplicates: true },
+      )
       .select('username, display_name, avatar_url, is_admin, deleted_at')
       .maybeSingle();
 
@@ -97,18 +108,31 @@ export class SupabaseAuthAdapter implements IAuthContract {
     const fallbackUsername = `${candidateUsername.slice(0, 22)}_${suffix}`;
     const secondAttempt = await userClient
       .from('profiles')
-      .insert({
-        id: userId,
-        username: fallbackUsername,
-        display_name: displayName.slice(0, 60),
-        email,
-        is_public: true,
-        is_admin: false,
-      })
+      .upsert(
+        {
+          id: userId,
+          username: fallbackUsername,
+          display_name: safeDisplayName,
+          email,
+          is_public: true,
+          is_admin: false,
+        },
+        { onConflict: 'id', ignoreDuplicates: true },
+      )
       .select('username, display_name, avatar_url, is_admin, deleted_at')
       .maybeSingle();
 
-    return secondAttempt.data ?? null;
+    if (secondAttempt.data) {
+      return secondAttempt.data;
+    }
+
+    const existing = await userClient
+      .from('profiles')
+      .select('username, display_name, avatar_url, is_admin, deleted_at')
+      .eq('id', userId)
+      .maybeSingle();
+
+    return existing.data ?? null;
   }
 
   private async mapUserSession(
@@ -175,17 +199,30 @@ export class SupabaseAuthAdapter implements IAuthContract {
     password: string;
     username: string;
     displayName: string;
+    appUrl?: string;
   }): Promise<RegisterResult> {
     const normalizedUsername = normalizeUsername(data.username);
+    const targetOrigin = (data.appUrl || this.appUrl).replace(/\/+$/, '');
 
-    const { data: existingUsername } = await this.serviceClient
-      .from('profiles')
-      .select('id')
-      .ilike('username', normalizedUsername)
-      .maybeSingle();
+    // Use privacy-safe RPC if deployed, falling back to public profile query
+    const rpcAvail = await this.serviceClient.rpc('is_username_available', {
+      p_username: normalizedUsername,
+    });
 
-    if (existingUsername) {
+    if (!rpcAvail.error && rpcAvail.data === false) {
       throw new Error('اسم المستخدم مستخدم بالفعل');
+    }
+
+    if (rpcAvail.error) {
+      const { data: existingUsername } = await this.serviceClient
+        .from('profiles')
+        .select('id')
+        .ilike('username', normalizedUsername)
+        .maybeSingle();
+
+      if (existingUsername) {
+        throw new Error('اسم المستخدم مستخدم بالفعل');
+      }
     }
 
     const client = this.createAnonClient();
@@ -193,7 +230,7 @@ export class SupabaseAuthAdapter implements IAuthContract {
       email: data.email,
       password: data.password,
       options: {
-        emailRedirectTo: `${this.appUrl}/verify-email`,
+        emailRedirectTo: `${targetOrigin}/verify-email`,
         data: {
           username: normalizedUsername,
           display_name: data.displayName,
@@ -207,43 +244,71 @@ export class SupabaseAuthAdapter implements IAuthContract {
         throw new Error('البريد الإلكتروني مستخدم بالفعل. يمكنك تسجيل الدخول مباشرة.');
       }
       if (msg.includes('rate limit') || error?.status === 429) {
-        throw new Error('تم إرسال عدد كبير من الطلبات. يرجى الانتظار قليلاً ثم المحاولة.');
+        throw new Error(
+          'تم تجاوز الحد المسموح لإرسال رسائل التحقق في Supabase حالياً. انتظر قليلاً ثم حاول مجدداً أو ادخل عبر Google / GitHub.',
+        );
       }
-      throw new Error('تعذر إتمام التسجيل. تحقق من البيانات المدخلة.');
+      if (msg.includes('signups not allowed')) {
+        throw new Error('تم تعطيل إنشاء الحسابات الجديدة بالبريد في إعدادات Supabase.');
+      }
+      if (msg.includes('invalid') && msg.includes('email')) {
+        throw new Error('البريد الإلكتروني غير صالح أو غير مدعوم.');
+      }
+      if (msg.includes('database error') || error?.status === 500) {
+        throw new Error(
+          'تعذر حفظ بيانات المستخدم الجديد في قاعدة البيانات. يرجى تطبيق ترحيل إصلاح مشغّل الملف الشخصي ثم إعادة المحاولة.',
+        );
+      }
+      if (msg.includes('password')) {
+        throw new Error('كلمة المرور لا تستوفي شروط القوة المطلوبة.');
+      }
+      throw new Error('تعذر إتمام التسجيل. تحقق من البيانات المدخلة وحاول مرة أخرى.');
     }
 
-    // Prefer the authenticated user session client when auto-confirm returns a session;
-    // otherwise attempt serviceClient insert, gracefully deferring if service_role is absent.
+    // Prefer authenticated user session client when auto-confirm returns a session;
+    // otherwise attempt serviceClient upsert, gracefully deferring if trigger or service_role handles it.
     const profileWriter = signUpData.session?.access_token
       ? this.createAnonClient(signUpData.session.access_token)
       : this.serviceClient;
 
-    const { error: profileError } = await profileWriter.from('profiles').insert({
-      id: signUpData.user.id,
-      username: normalizedUsername,
-      display_name: data.displayName,
-      email: data.email,
-      is_public: true,
-      is_admin: false,
-    });
+    const { data: existingSelf } = await profileWriter
+      .from('profiles')
+      .select('id')
+      .eq('id', signUpData.user.id)
+      .maybeSingle();
 
-    if (profileError) {
-      const isUniqueViolation = profileError.code === '23505';
-      const isRlsWithoutServiceRole =
-        !signUpData.session?.access_token &&
-        (profileError.code === '42501' ||
-          profileError.message.toLowerCase().includes('row-level security'));
+    if (!existingSelf) {
+      const { error: profileError } = await profileWriter
+        .from('profiles')
+        .upsert(
+          {
+            id: signUpData.user.id,
+            username: normalizedUsername,
+            display_name: data.displayName,
+            email: data.email,
+            is_public: true,
+            is_admin: false,
+          },
+          { onConflict: 'id', ignoreDuplicates: true },
+        );
 
-      if (isUniqueViolation) {
-        await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
-        throw new Error('اسم المستخدم مستخدم بالفعل');
+      if (profileError) {
+        const isUniqueViolation = profileError.code === '23505';
+        const isRlsWithoutServiceRole =
+          !signUpData.session?.access_token &&
+          (profileError.code === '42501' ||
+            profileError.message.toLowerCase().includes('row-level security'));
+
+        if (isUniqueViolation) {
+          await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
+          throw new Error('اسم المستخدم مستخدم بالفعل');
+        }
+
+        if (!isRlsWithoutServiceRole) {
+          await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
+          throw new Error('تعذر إنشاء الملف الشخصي، ربما اسم المستخدم مستخدم بالفعل.');
+        }
       }
-
-      if (!isRlsWithoutServiceRole) {
-        await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
-        throw new Error('تعذر إنشاء الملف الشخصي، ربما اسم المستخدم مستخدم بالفعل.');
-      }
-      // If email verification is required and service_role isn't set, profile is hydrated on first verified login.
     }
 
     return {
@@ -254,7 +319,7 @@ export class SupabaseAuthAdapter implements IAuthContract {
         displayName: data.displayName,
         avatarUrl: null,
         isAdmin: false,
-        emailVerified: Boolean(signUpData.user.email_confirmed_at),
+        emailVerified: Boolean(signUpData.user.email_confirmed_at || signUpData.session),
       },
       requiresEmailVerification: !signUpData.session,
       accessToken: signUpData.session?.access_token,
@@ -339,44 +404,157 @@ export class SupabaseAuthAdapter implements IAuthContract {
     await this.serviceClient.auth.admin.signOut(accessToken).catch(() => undefined);
   }
 
-  async requestPasswordReset(email: string): Promise<{ message: string }> {
+  async requestPasswordReset(email: string, appUrl?: string): Promise<{ message: string }> {
+    const targetOrigin = (appUrl || this.appUrl).replace(/\/+$/, '');
     const client = this.createAnonClient();
     await client.auth.resetPasswordForEmail(email, {
-      redirectTo: `${this.appUrl}/reset-password`,
+      redirectTo: `${targetOrigin}/reset-password`,
     });
     return {
       message: 'إذا كان البريد مسجلاً لدينا، فستصلك رسالة لإعادة تعيين كلمة المرور',
     };
   }
 
-  async confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+  async confirmPasswordReset(
+    token: string,
+    newPassword: string,
+    accessToken?: string,
+  ): Promise<void> {
+    if (accessToken) {
+      const userClient = this.createAnonClient(accessToken);
+      const { error: userUpdateErr } = await userClient.auth.updateUser({
+        password: newPassword,
+      });
+      if (!userUpdateErr) {
+        return;
+      }
+    }
+
     const client = this.createAnonClient();
-    const { data, error: verifyError } = await client.auth.verifyOtp({
-      token_hash: token,
-      type: 'recovery',
-    });
-    if (verifyError || !data.user) {
+    let verifiedUserId: string | undefined;
+    let verifiedAccessToken: string | undefined;
+
+    if (token) {
+      const otpRes = await client.auth.verifyOtp({
+        token_hash: token,
+        type: 'recovery',
+      });
+      if (!otpRes.error && otpRes.data.user) {
+        verifiedUserId = otpRes.data.user.id;
+        verifiedAccessToken = otpRes.data.session?.access_token;
+      } else {
+        const pkceClient = this.createPkceClient();
+        const codeRes = await pkceClient.auth.exchangeCodeForSession(token);
+        if (!codeRes.error && codeRes.data.user) {
+          verifiedUserId = codeRes.data.user.id;
+          verifiedAccessToken = codeRes.data.session?.access_token;
+        }
+      }
+    }
+
+    if (!verifiedUserId) {
       throw new Error('رابط استعادة كلمة المرور غير صالح أو منتهي الصلاحية');
     }
+
+    // Prefer updating via the verified user's own session JWT (works without service_role)
+    if (verifiedAccessToken) {
+      const sessionClient = this.createAnonClient(verifiedAccessToken);
+      const { error: sessionUpdateErr } = await sessionClient.auth.updateUser({
+        password: newPassword,
+      });
+      if (!sessionUpdateErr) {
+        return;
+      }
+    }
+
     const { error: updateErr } = await this.serviceClient.auth.admin.updateUserById(
-      data.user.id,
+      verifiedUserId,
       { password: newPassword },
     );
     if (updateErr) {
-      throw new Error('تعذر تحديث كلمة المرور');
+      throw new Error('تعذر تحديث كلمة المرور. يرجى طلب رابط استعادة جديد.');
     }
   }
 
-  async verifyEmail(token: string): Promise<{ verified: boolean }> {
+  async verifyEmail(
+    token: string,
+    preferredType: 'signup' | 'email' = 'signup',
+  ): Promise<VerifyEmailResult> {
     const client = this.createAnonClient();
-    const { error } = await client.auth.verifyOtp({
-      token_hash: token,
+    const candidateTypes: readonly ('signup' | 'email')[] =
+      preferredType === 'email' ? ['email', 'signup'] : ['signup', 'email'];
+
+    for (const otpType of candidateTypes) {
+      const { data, error } = await client.auth.verifyOtp({
+        token_hash: token,
+        type: otpType,
+      });
+      if (!error) {
+        if (data.session && data.user) {
+          const user = await this.mapUserSession(
+            data.user.id,
+            data.user.email ?? '',
+            true,
+            data.session.access_token,
+            data.user.user_metadata as Record<string, unknown> | undefined,
+          );
+          return {
+            verified: true,
+            user,
+            accessToken: data.session.access_token,
+            refreshToken: data.session.refresh_token,
+          };
+        }
+        return { verified: true };
+      }
+    }
+
+    throw new Error('رمز التحقق غير صالح أو منتهي الصلاحية');
+  }
+
+  async resendVerification(email: string, appUrl?: string): Promise<{ message: string }> {
+    const targetOrigin = (appUrl || this.appUrl).replace(/\/+$/, '');
+    const client = this.createAnonClient();
+    const { error } = await client.auth.resend({
       type: 'signup',
+      email,
+      options: {
+        emailRedirectTo: `${targetOrigin}/verify-email`,
+      },
     });
     if (error) {
-      throw new Error('رمز التحقق غير صالح أو منتهي الصلاحية');
+      const msg = error.message.toLowerCase();
+      if (msg.includes('rate limit') || error.status === 429) {
+        throw new Error('تم تجاوز الحد المسموح لإعادة الإرسال. يرجى الانتظار دقيقة ثم المحاولة.');
+      }
+      throw new Error('تعذر إعادة إرسال رابط التفعيل. تحقق من البريد الإلكتروني.');
     }
-    return { verified: true };
+    return {
+      message: 'تم إرسال رسالة تأكيد جديدة إلى بريدك الإلكتروني. تحقق من البريد الوارد أو الرسائل غير المرغوب فيها.',
+    };
+  }
+
+  async establishSessionFromTokens(
+    accessToken: string,
+    refreshToken?: string,
+  ): Promise<AuthSessionResult> {
+    const client = this.createAnonClient(accessToken);
+    const { data, error } = await client.auth.getUser(accessToken);
+    if (error || !data.user) {
+      throw new Error('انتهت صلاحية رابط التحقق أو أنه غير صالح.');
+    }
+    const user = await this.mapUserSession(
+      data.user.id,
+      data.user.email ?? '',
+      Boolean(data.user.email_confirmed_at || true),
+      accessToken,
+      data.user.user_metadata as Record<string, unknown> | undefined,
+    );
+    return {
+      user,
+      accessToken,
+      refreshToken,
+    };
   }
 
   async getGoogleAuthUrl(
@@ -416,7 +594,14 @@ export class SupabaseAuthAdapter implements IAuthContract {
     const client = this.createPkceClient(pkceStorage);
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error || !data.session || !data.user) {
-      throw new Error('فشل التحقق من جلسة OAuth');
+      const raw = error?.message?.toLowerCase() ?? '';
+      if (raw.includes('code verifier') || raw.includes('pkce')) {
+        throw new Error('انتهت جلسة التحقق المؤقتة (PKCE). يرجى إعادة الضغط على زر تسجيل الدخول.');
+      }
+      if (raw.includes('expired') || raw.includes('invalid')) {
+        throw new Error('انتهت صلاحية رمز المصادقة. يرجى المحاولة مرة أخرى.');
+      }
+      throw new Error('فشل التحقق من جلسة OAuth مع المزود الخارجي.');
     }
 
     const email = data.user.email ?? '';
