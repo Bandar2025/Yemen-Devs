@@ -15,6 +15,11 @@ import type {
   RegisterResult,
   VerifyEmailResult,
 } from '../../11-repository-contracts';
+import {
+  detectSupabaseKeyType,
+  isReadOnlyDatabaseError,
+  READ_ONLY_DB_USER_MESSAGE,
+} from './supabaseErrors';
 
 export interface SupabaseAdapterConfig {
   readonly url: string;
@@ -28,11 +33,14 @@ export class SupabaseAuthAdapter implements IAuthContract {
   private readonly anonKey: string;
   private readonly serviceClient: SupabaseClient;
   private readonly appUrl: string;
+  private readonly hasRealServiceRole: boolean;
 
   constructor(config: SupabaseAdapterConfig) {
     this.url = config.url;
     this.anonKey = config.anonKey;
     this.appUrl = config.appUrl;
+    const keyType = detectSupabaseKeyType(config.serviceRoleKey, config.anonKey);
+    this.hasRealServiceRole = keyType === 'secret' || keyType === 'jwt';
     this.serviceClient = createClient(config.url, config.serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
@@ -104,6 +112,9 @@ export class SupabaseAuthAdapter implements IAuthContract {
     if (!firstAttempt.error && firstAttempt.data) {
       return firstAttempt.data;
     }
+    if (isReadOnlyDatabaseError(firstAttempt.error)) {
+      throw new Error(READ_ONLY_DB_USER_MESSAGE);
+    }
 
     const fallbackUsername = `${candidateUsername.slice(0, 22)}_${suffix}`;
     const secondAttempt = await userClient
@@ -125,6 +136,9 @@ export class SupabaseAuthAdapter implements IAuthContract {
     if (secondAttempt.data) {
       return secondAttempt.data;
     }
+    if (isReadOnlyDatabaseError(secondAttempt.error)) {
+      throw new Error(READ_ONLY_DB_USER_MESSAGE);
+    }
 
     const existing = await userClient
       .from('profiles')
@@ -133,6 +147,39 @@ export class SupabaseAuthAdapter implements IAuthContract {
       .maybeSingle();
 
     return existing.data ?? null;
+  }
+
+  private async ensureProfileViaRpc(
+    userId: string,
+    email: string,
+    accessToken?: string,
+  ): Promise<boolean> {
+    const rpcClient = this.hasRealServiceRole
+      ? this.serviceClient
+      : accessToken
+        ? this.createAnonClient(accessToken)
+        : null;
+    if (!rpcClient) {
+      return false;
+    }
+
+    const { data: rpcData, error: rpcErr } = await rpcClient.rpc('ensure_user_profile', {
+      user_id: userId,
+      user_email: email,
+    });
+
+    if (rpcErr) {
+      if (isReadOnlyDatabaseError(rpcErr)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
+      return false;
+    }
+
+    const payload = rpcData as { ensured?: boolean; read_only?: boolean; code?: string } | null;
+    if (payload?.read_only || payload?.code === '25006') {
+      throw new Error(READ_ONLY_DB_USER_MESSAGE);
+    }
+    return Boolean(payload?.ensured);
   }
 
   private async mapUserSession(
@@ -152,13 +199,23 @@ export class SupabaseAuthAdapter implements IAuthContract {
       .eq('id', userId)
       .maybeSingle();
 
-    if (!profile && accessToken) {
-      profile = await this.ensureProfileWithUserClient(
-        readerClient,
-        userId,
-        fallbackEmail,
-        userMetadata,
-      );
+    if (!profile && (accessToken || this.hasRealServiceRole)) {
+      await this.ensureProfileViaRpc(userId, fallbackEmail, accessToken);
+      const refetched = await readerClient
+        .from('profiles')
+        .select('username, display_name, avatar_url, is_admin, deleted_at')
+        .eq('id', userId)
+        .maybeSingle();
+      profile = refetched.data;
+
+      if (!profile && accessToken) {
+        profile = await this.ensureProfileWithUserClient(
+          readerClient,
+          userId,
+          fallbackEmail,
+          userMetadata,
+        );
+      }
     }
 
     if (profile?.deleted_at) {
@@ -214,36 +271,34 @@ export class SupabaseAuthAdapter implements IAuthContract {
     }
 
     if (rpcAvail.error) {
-      const { data: existingUsername } = await this.serviceClient
+      if (isReadOnlyDatabaseError(rpcAvail.error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
+      const { data: existingUsername, error: queryErr } = await this.serviceClient
         .from('profiles')
         .select('id')
         .ilike('username', normalizedUsername)
         .maybeSingle();
 
+      if (isReadOnlyDatabaseError(queryErr)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       if (existingUsername) {
         throw new Error('اسم المستخدم مستخدم بالفعل');
       }
     }
 
-    const client = this.createAnonClient();
-    const { data: signUpData, error } = await client.auth.signUp({
-      email: data.email,
-      password: data.password,
-      options: {
-        emailRedirectTo: `${targetOrigin}/verify-email`,
-        data: {
-          username: normalizedUsername,
-          display_name: data.displayName,
-        },
-      },
-    });
-
-    if (error || !signUpData.user) {
-      const msg = error?.message?.toLowerCase() ?? '';
-      if (msg.includes('already') || msg.includes('registered')) {
+    const mapSignUpAuthError = (error: unknown): never => {
+      if (isReadOnlyDatabaseError(error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
+      const errObj = error as { message?: string; status?: number; code?: string } | null;
+      const msg = errObj?.message?.toLowerCase() ?? '';
+      const code = errObj?.code?.toLowerCase() ?? '';
+      if (msg.includes('already') || msg.includes('registered') || code === 'email_exists') {
         throw new Error('البريد الإلكتروني مستخدم بالفعل. يمكنك تسجيل الدخول مباشرة.');
       }
-      if (msg.includes('rate limit') || error?.status === 429) {
+      if (msg.includes('rate limit') || errObj?.status === 429) {
         throw new Error(
           'تم تجاوز الحد المسموح لإرسال رسائل التحقق في Supabase حالياً. انتظر قليلاً ثم حاول مجدداً أو ادخل عبر Google / GitHub.',
         );
@@ -254,58 +309,136 @@ export class SupabaseAuthAdapter implements IAuthContract {
       if (msg.includes('invalid') && msg.includes('email')) {
         throw new Error('البريد الإلكتروني غير صالح أو غير مدعوم.');
       }
-      if (msg.includes('database error') || error?.status === 500) {
+      if (msg.includes('database error') || errObj?.status === 500) {
         throw new Error(
-          'تعذر حفظ بيانات المستخدم الجديد في قاعدة البيانات. يرجى تطبيق ترحيل إصلاح مشغّل الملف الشخصي ثم إعادة المحاولة.',
+          'تعذر حفظ بيانات المستخدم الجديد في قاعدة البيانات. يرجى تطبيق أحدث ترحيل SQL للمصادقة ثم إعادة المحاولة.',
         );
       }
       if (msg.includes('password')) {
         throw new Error('كلمة المرور لا تستوفي شروط القوة المطلوبة.');
       }
       throw new Error('تعذر إتمام التسجيل. تحقق من البيانات المدخلة وحاول مرة أخرى.');
+    };
+
+    let createdUserId = '';
+    let emailConfirmedAt: string | null | undefined = null;
+    let sessionTokens: { access_token: string; refresh_token: string } | null = null;
+
+    if (this.hasRealServiceRole) {
+      // App-level registrations auto-confirm immediately when valid service_role secret is configured
+      const { data: adminCreated, error: adminErr } =
+        await this.serviceClient.auth.admin.createUser({
+          email: data.email,
+          password: data.password,
+          email_confirm: true,
+          user_metadata: {
+            username: normalizedUsername,
+            display_name: data.displayName,
+          },
+        });
+
+      if (adminErr || !adminCreated.user) {
+        mapSignUpAuthError(adminErr);
+      }
+
+      createdUserId = adminCreated.user!.id;
+      emailConfirmedAt = adminCreated.user!.email_confirmed_at ?? new Date().toISOString();
+
+      const anonSignIn = this.createAnonClient();
+      const { data: signedInData } = await anonSignIn.auth.signInWithPassword({
+        email: data.email,
+        password: data.password,
+      });
+      if (signedInData?.session) {
+        sessionTokens = {
+          access_token: signedInData.session.access_token,
+          refresh_token: signedInData.session.refresh_token,
+        };
+      }
+    } else {
+      const client = this.createAnonClient();
+      const { data: signUpData, error } = await client.auth.signUp({
+        email: data.email,
+        password: data.password,
+        options: {
+          emailRedirectTo: `${targetOrigin}/verify-email`,
+          data: {
+            username: normalizedUsername,
+            display_name: data.displayName,
+          },
+        },
+      });
+
+      if (error || !signUpData.user) {
+        mapSignUpAuthError(error);
+      }
+
+      createdUserId = signUpData.user!.id;
+      emailConfirmedAt = signUpData.user!.email_confirmed_at;
+      if (signUpData.session) {
+        sessionTokens = {
+          access_token: signUpData.session.access_token,
+          refresh_token: signUpData.session.refresh_token,
+        };
+      }
     }
 
-    // Prefer authenticated user session client when auto-confirm returns a session;
-    // otherwise attempt serviceClient upsert, gracefully deferring if trigger or service_role handles it.
-    const profileWriter = signUpData.session?.access_token
-      ? this.createAnonClient(signUpData.session.access_token)
+    // Explicitly guarantee a public.profiles row exists regardless of trigger outcome
+    await this.ensureProfileViaRpc(createdUserId, data.email, sessionTokens?.access_token);
+
+    const profileWriter = sessionTokens?.access_token
+      ? this.createAnonClient(sessionTokens.access_token)
       : this.serviceClient;
 
-    const { data: existingSelf } = await profileWriter
+    const { data: existingSelf, error: selfQueryErr } = await profileWriter
       .from('profiles')
       .select('id')
-      .eq('id', signUpData.user.id)
+      .eq('id', createdUserId)
       .maybeSingle();
+
+    if (isReadOnlyDatabaseError(selfQueryErr)) {
+      throw new Error(READ_ONLY_DB_USER_MESSAGE);
+    }
 
     if (!existingSelf) {
       const { error: profileError } = await profileWriter
         .from('profiles')
         .upsert(
           {
-            id: signUpData.user.id,
+            id: createdUserId,
             username: normalizedUsername,
             display_name: data.displayName,
             email: data.email,
             is_public: true,
             is_admin: false,
+            role: 'user',
           },
           { onConflict: 'id', ignoreDuplicates: true },
         );
 
       if (profileError) {
+        if (isReadOnlyDatabaseError(profileError)) {
+          throw new Error(READ_ONLY_DB_USER_MESSAGE);
+        }
+
         const isUniqueViolation = profileError.code === '23505';
         const isRlsWithoutServiceRole =
-          !signUpData.session?.access_token &&
+          !sessionTokens?.access_token &&
+          !this.hasRealServiceRole &&
           (profileError.code === '42501' ||
             profileError.message.toLowerCase().includes('row-level security'));
 
         if (isUniqueViolation) {
-          await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
+          if (this.hasRealServiceRole) {
+            await this.serviceClient.auth.admin.deleteUser(createdUserId).catch(() => undefined);
+          }
           throw new Error('اسم المستخدم مستخدم بالفعل');
         }
 
         if (!isRlsWithoutServiceRole) {
-          await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => undefined);
+          if (this.hasRealServiceRole) {
+            await this.serviceClient.auth.admin.deleteUser(createdUserId).catch(() => undefined);
+          }
           throw new Error('تعذر إنشاء الملف الشخصي، ربما اسم المستخدم مستخدم بالفعل.');
         }
       }
@@ -313,17 +446,17 @@ export class SupabaseAuthAdapter implements IAuthContract {
 
     return {
       user: {
-        id: signUpData.user.id,
+        id: createdUserId,
         email: data.email,
         username: normalizedUsername,
         displayName: data.displayName,
         avatarUrl: null,
         isAdmin: false,
-        emailVerified: Boolean(signUpData.user.email_confirmed_at || signUpData.session),
+        emailVerified: Boolean(emailConfirmedAt || sessionTokens),
       },
-      requiresEmailVerification: !signUpData.session,
-      accessToken: signUpData.session?.access_token,
-      refreshToken: signUpData.session?.refresh_token,
+      requiresEmailVerification: !sessionTokens,
+      accessToken: sessionTokens?.access_token,
+      refreshToken: sessionTokens?.refresh_token,
     };
   }
 
@@ -335,15 +468,45 @@ export class SupabaseAuthAdapter implements IAuthContract {
     });
 
     if (error || !signInData.session || !signInData.user) {
+      if (isReadOnlyDatabaseError(error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       const msg = error?.message?.toLowerCase() ?? '';
-      if (msg.includes('email not confirmed')) {
+      const code = (error as { code?: string } | null)?.code?.toLowerCase() ?? '';
+      if (msg.includes('email not confirmed') || code === 'email_not_confirmed') {
         throw new Error('يرجى تأكيد بريدك الإلكتروني عبر الرابط المرسل إليك قبل تسجيل الدخول.');
+      }
+      if (msg.includes('user not found') || code === 'user_not_found') {
+        throw new Error('الحساب غير موجود. يمكنك إنشاء حساب مطور جديد.');
+      }
+      if (
+        msg.includes('invalid login credentials') ||
+        code === 'invalid_credentials' ||
+        msg.includes('invalid_grant')
+      ) {
+        throw new Error('بيانات الدخول غير صحيحة. تأكد من البريد الإلكتروني وكلمة المرور.');
       }
       throw new Error('بيانات الدخول غير صحيحة');
     }
 
     if (!signInData.user.email_confirmed_at) {
       throw new Error('يرجى تأكيد بريدك الإلكتروني عبر الرابط المرسل إليك قبل تسجيل الدخول.');
+    }
+
+    // Ensure profile exists for manually created or legacy users before returning session
+    const userClient = this.createAnonClient(signInData.session.access_token);
+    const { data: existingProfile } = await userClient
+      .from('profiles')
+      .select('id')
+      .eq('id', signInData.user.id)
+      .maybeSingle();
+
+    if (!existingProfile) {
+      await this.ensureProfileViaRpc(
+        signInData.user.id,
+        signInData.user.email ?? data.email,
+        signInData.session.access_token,
+      );
     }
 
     const user = await this.mapUserSession(
@@ -695,6 +858,9 @@ export class SupabaseAuthAdapter implements IAuthContract {
       .update({ deleted_at: new Date().toISOString(), is_public: false })
       .eq('id', current.id);
     if (error) {
+      if (isReadOnlyDatabaseError(error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       throw new Error('تعذر حذف الحساب');
     }
     await this.logout(accessToken);

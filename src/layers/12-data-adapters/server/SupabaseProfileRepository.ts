@@ -8,6 +8,7 @@ import type { ProfileUpdatePayload, UserProfile, UserRole } from '../../08-domai
 import { resolveEffectiveRole } from '../../08-domain';
 import type { AvatarBinaryPayload, IProfileRepository } from '../../11-repository-contracts';
 import type { SupabaseAdapterConfig } from './SupabaseAuthAdapter';
+import { isReadOnlyDatabaseError, READ_ONLY_DB_USER_MESSAGE } from './supabaseErrors';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -282,6 +283,9 @@ export class SupabaseProfileRepository implements IProfileRepository {
     }
 
     if (error || !updated) {
+      if (isReadOnlyDatabaseError(error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       throw new Error('تعذر تحديث الملف الشخصي');
     }
 
@@ -322,6 +326,9 @@ export class SupabaseProfileRepository implements IProfileRepository {
     }
 
     if (uploadError) {
+      if (isReadOnlyDatabaseError(uploadError)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       throw new Error('تعذر حفظ الصورة الشخصية');
     }
 
@@ -331,6 +338,9 @@ export class SupabaseProfileRepository implements IProfileRepository {
       .eq('id', userId);
 
     if (updateErr) {
+      if (isReadOnlyDatabaseError(updateErr)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       throw new Error('تعذر ربط الصورة بالملف الشخصي');
     }
 

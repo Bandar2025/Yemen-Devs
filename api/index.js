@@ -10,6 +10,7 @@ import express from "express";
 import multer from "multer";
 import sharp from "sharp";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { createClient as createClient10 } from "@supabase/supabase-js";
 
 // src/layers/10-validation/postValidation.ts
 import { z } from "zod";
@@ -551,624 +552,56 @@ function createAdminMiddlewares(deps) {
   };
 }
 
-// src/layers/09-business-rules/searchRules.ts
-function countUnreadNotifications(items) {
-  let count = 0;
-  for (const item of items) {
-    if (!item.readAt && item.isRead !== true) count += 1;
-  }
-  return count;
-}
-function filterNotifications(items, filter) {
-  if (filter === "unread") {
-    return items.filter((item) => item.readAt === null && item.isRead !== true);
-  }
-  if (filter === "mentions") {
-    return items.filter((item) => item.type === "mention");
-  }
-  if (filter === "comments") {
-    return items.filter((item) => item.type === "comment" || item.type === "reply");
-  }
-  return items;
-}
-
-// src/layers/07-application/authUseCases.ts
-var AuthUseCases = class {
-  constructor(deps) {
-    this.auth = deps.authContract;
-    this.auditLogger = deps.auditLogger;
-  }
-  async register(input) {
-    const parsed = registerSchema.safeParse({
-      email: input.email,
-      password: input.password,
-      username: normalizeUsername(input.username),
-      displayName: input.displayName
-    });
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062A\u0633\u062C\u064A\u0644 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    const result = await this.auth.register({
-      ...parsed.data,
-      appUrl: input.appUrl
-    });
-    await this.auditLogger?.recordEvent({
-      actorId: result.user.id,
-      action: "auth.register",
-      targetType: "user",
-      targetId: result.user.id
-    });
-    return result;
-  }
-  async login(input) {
-    const parsed = loginSchema.safeParse(input);
-    if (!parsed.success) {
-      throw new Error("\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062F\u062E\u0648\u0644 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629");
-    }
-    const session = await this.auth.login(parsed.data);
-    await this.auditLogger?.recordEvent({
-      actorId: session.user.id,
-      action: "auth.login",
-      targetType: "user",
-      targetId: session.user.id
-    });
-    return session;
-  }
-  async refreshSession(refreshToken) {
-    return this.auth.refreshSession(refreshToken);
-  }
-  async getCurrentUser(accessToken) {
-    return this.auth.getCurrentUser(accessToken);
-  }
-  async logout(accessToken) {
-    await this.auth.logout(accessToken);
-  }
-  async requestPasswordReset(email, appUrl) {
-    const parsed = resetRequestSchema.safeParse({ email });
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
-    }
-    return this.auth.requestPasswordReset(parsed.data.email, appUrl);
-  }
-  async confirmPasswordReset(token, newPassword, accessToken) {
-    const parsed = resetConfirmSchema.safeParse({ token, accessToken, password: newPassword });
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u062A\u0639\u064A\u064A\u0646 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    await this.auth.confirmPasswordReset(
-      parsed.data.token,
-      parsed.data.password,
-      parsed.data.accessToken
-    );
-  }
-  async verifyEmail(token, type) {
-    const parsed = verifyEmailSchema.safeParse({ token, type });
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0631\u0645\u0632 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0637\u0644\u0648\u0628");
-    }
-    return this.auth.verifyEmail(parsed.data.token, parsed.data.type);
-  }
-  async resendVerification(email, appUrl) {
-    const parsed = resetRequestSchema.safeParse({ email });
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
-    }
-    if (!this.auth.resendVerification) {
-      return {
-        message: "\u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u062D\u0633\u0627\u0628 \u063A\u064A\u0631 \u0645\u0641\u0639\u0651\u0644 \u0628\u0639\u062F\u060C \u0641\u0633\u064A\u062A\u0645 \u0625\u0631\u0633\u0627\u0644 \u0631\u0627\u0628\u0637 \u0627\u0644\u062A\u0623\u0643\u064A\u062F \u0625\u0644\u0649 \u0628\u0631\u064A\u062F\u0643 \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A."
-      };
-    }
-    return this.auth.resendVerification(parsed.data.email, appUrl);
-  }
-  async establishSessionFromTokens(accessToken, refreshToken) {
-    if (!this.auth.establishSessionFromTokens) {
-      throw new Error("\u062A\u0628\u0627\u062F\u0644 \u0627\u0644\u062C\u0644\u0633\u0629 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
-    }
-    return this.auth.establishSessionFromTokens(accessToken, refreshToken);
-  }
-  async completeOAuthHandoff(handoffToken) {
-    if (!this.auth.completeOAuthHandoff) {
-      throw new Error("\u062A\u0633\u0644\u064A\u0645 \u062C\u0644\u0633\u0629 \u0627\u0644\u0645\u0635\u0627\u062F\u0642\u0629 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
-    }
-    const session = await this.auth.completeOAuthHandoff(handoffToken);
-    await this.auditLogger?.recordEvent({
-      actorId: session.user.id,
-      action: "auth.oauth_handoff",
-      targetType: "user",
-      targetId: session.user.id
-    });
-    return session;
-  }
-  async changePassword(currentPassword, newPassword, accessToken) {
-    if (!this.auth.changePassword) {
-      throw new Error("\u062A\u063A\u064A\u064A\u0631 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
-    }
-    const parsed = changePasswordSchema.safeParse({ currentPassword, newPassword });
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u064A\u0631 \u0645\u0633\u062A\u0648\u0641\u064A\u0629 \u0644\u0644\u0634\u0631\u0648\u0637");
-    }
-    await this.auth.changePassword(
-      parsed.data.currentPassword,
-      parsed.data.newPassword,
-      accessToken
-    );
-  }
-  async changeEmail(newEmail, accessToken) {
-    if (!this.auth.changeEmail) {
-      throw new Error("\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
-    }
-    const parsed = changeEmailSchema.safeParse({ newEmail });
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
-    }
-    return this.auth.changeEmail(parsed.data.newEmail, accessToken);
-  }
-  async listActiveSessions(accessToken) {
-    if (!this.auth.listActiveSessions) return [];
-    return this.auth.listActiveSessions(accessToken);
-  }
-  async revokeSession(sessionId, accessToken) {
-    if (!this.auth.revokeSession) return;
-    await this.auth.revokeSession(sessionId, accessToken);
-  }
-  async softDeleteAccount(accessToken) {
-    if (!this.auth.softDeleteAccount) {
-      throw new Error("\u062D\u0630\u0641 \u0627\u0644\u062D\u0633\u0627\u0628 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
-    }
-    await this.auth.softDeleteAccount(accessToken);
-  }
-};
-
-// src/layers/07-application/profileUseCases.ts
-var ProfileUseCases = class {
-  constructor(deps) {
-    this.profiles = deps.profileRepository;
-    this.bioDrafts = deps.bioDraftStorage;
-    this.auditLogger = deps.auditLogger;
-  }
-  async getPublicProfile(username, accessToken) {
-    const cleaned = username.trim().toLowerCase();
-    if (!cleaned) return null;
-    return this.profiles.getByUsername(cleaned, accessToken);
-  }
-  async getProfileById(userId, accessToken) {
-    if (!userId) return null;
-    return this.profiles.getById(userId, accessToken);
-  }
-  async searchProfiles(query, limit = 6, accessToken) {
-    const cleaned = query.trim();
-    if (!cleaned || !this.profiles.searchProfiles) return [];
-    return this.profiles.searchProfiles(cleaned, limit, accessToken);
-  }
-  async listPublicProfiles(limit = 24, offset = 0, accessToken) {
-    if (!this.profiles.listPublicProfiles) return [];
-    const safeLimit = Math.min(Math.max(limit, 1), 50);
-    const safeOffset = Math.max(offset, 0);
-    return this.profiles.listPublicProfiles(safeLimit, safeOffset, accessToken);
-  }
-  async updateProfile(userId, payload, accessToken) {
-    const parsed = profileUpdateSchema.safeParse(payload);
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    const updated = await this.profiles.updateProfile(userId, parsed.data, accessToken);
-    this.bioDrafts.clearBioDraft();
-    await this.auditLogger?.recordEvent({
-      actorId: userId,
-      action: "profile.update",
-      targetType: "profile",
-      targetId: userId
-    });
-    return updated;
-  }
-  async uploadAvatar(userId, payload, accessToken) {
-    if (!this.profiles.uploadAvatarBinary) {
-      throw new Error("\u0631\u0641\u0639 \u0627\u0644\u0635\u0648\u0631\u0629 \u0627\u0644\u0634\u062E\u0635\u064A\u0629 \u063A\u064A\u0631 \u0645\u062A\u0627\u062D \u062D\u0627\u0644\u064A\u0627\u064B");
-    }
-    const detectedMime = detectImageMimeFromMagicBytes(payload.bytes);
-    if (!detectedMime) {
-      throw new Error("\u0635\u064A\u063A\u0629 \u0627\u0644\u0635\u0648\u0631\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629. \u064A\u0631\u062C\u0649 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0635\u0648\u0631\u0629 JPEG \u0623\u0648 PNG \u0623\u0648 WebP \u062D\u0642\u064A\u0642\u064A\u0629.");
-    }
-    const metaCheck = validateAvatarFileMeta(payload.bytes.byteLength, detectedMime);
-    if (!metaCheck.ok) {
-      throw new Error(metaCheck.error ?? "\u062D\u062C\u0645 \u0623\u0648 \u0646\u0648\u0639 \u0627\u0644\u0635\u0648\u0631\u0629 \u063A\u064A\u0631 \u0645\u0633\u0645\u0648\u062D");
-    }
-    const result = await this.profiles.uploadAvatarBinary(
-      userId,
-      { ...payload, mimeType: detectedMime },
-      accessToken
-    );
-    await this.auditLogger?.recordEvent({
-      actorId: userId,
-      action: "profile.avatar_upload",
-      targetType: "profile",
-      targetId: userId
-    });
-    return result;
-  }
-  loadOfflineBioDraft() {
-    return this.bioDrafts.loadBioDraft();
-  }
-  saveOfflineBioDraft(bio) {
-    this.bioDrafts.saveBioDraft(bio);
-  }
-  clearOfflineBioDraft() {
-    this.bioDrafts.clearBioDraft();
-  }
-};
-
-// src/layers/07-application/notificationUseCases.ts
-var NotificationUseCases = class {
-  constructor(deps) {
-    this.repository = deps.repository;
-    this.auditLogger = deps.auditLogger;
-  }
-  async listNotifications(userId, accessToken) {
-    const items = await this.repository.listForUser(userId, accessToken);
-    return {
-      items,
-      unreadCount: countUnreadNotifications(items)
-    };
-  }
-  async markAsRead(userId, notificationId, accessToken) {
-    const parsed = notificationIdSchema.safeParse(notificationId);
-    if (!parsed.success) {
-      throw new Error("\u0645\u0639\u0631\u0651\u0641 \u0627\u0644\u0625\u0634\u0639\u0627\u0631 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
-    }
-    return this.repository.markAsRead(userId, parsed.data, accessToken);
-  }
-  async markAllAsRead(userId, accessToken) {
-    return this.repository.markAllAsRead(userId, accessToken);
-  }
-  async createNotification(actor, input, accessToken) {
-    const parsed = createNotificationSchema.safeParse(input);
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0625\u0634\u0639\u0627\u0631 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    const created = await this.repository.createNotification(actor, parsed.data, accessToken);
-    if (this.auditLogger) {
-      await this.auditLogger.recordEvent({
-        actorId: actor.id,
-        action: `notification.create.${parsed.data.type}`,
-        targetType: parsed.data.targetType
-      });
-    }
-    return created;
-  }
-  filterItems(items, filter) {
-    return filterNotifications(items, filter);
-  }
-  countUnread(items) {
-    return countUnreadNotifications(items);
-  }
-};
-
-// src/layers/07-application/stacksUseCases.ts
-var StacksUseCases = class {
-  constructor(deps) {
-    this.stacksRepository = deps.stacksRepository;
-    this.challengeRepository = deps.challengeRepository;
-    this.guestCache = deps.guestCache;
-  }
-  async listStacks(accessToken) {
-    try {
-      const items = await this.stacksRepository.listStacks(accessToken);
-      if (this.guestCache && items.length > 0) {
-        this.guestCache.saveStacks(items);
-      }
-      return { items, source: "supabase" };
-    } catch {
-      const cached = this.guestCache ? this.guestCache.loadStacks() : [];
-      return { items: cached, source: "local" };
-    }
-  }
-  async createStack(input, opts) {
-    const parsed = stackCreateSchema.safeParse(input);
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0628\u064A\u0626\u0629 \u0627\u0644\u0639\u0645\u0644 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    if (opts?.authenticated === false) {
-      const localItem = {
-        id: `local-stack-${Date.now()}`,
-        title: parsed.data.title,
-        category: parsed.data.category,
-        description: parsed.data.description,
-        tools: parsed.data.tools,
-        config: parsed.data.config,
-        createdAt: (/* @__PURE__ */ new Date()).toISOString(),
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      if (this.guestCache) {
-        const existing = this.guestCache.loadStacks();
-        this.guestCache.saveStacks([localItem, ...existing]);
-      }
-      return { item: localItem, source: "local" };
-    }
-    try {
-      const created = await this.stacksRepository.createStack(parsed.data, opts?.accessToken);
-      if (this.guestCache) {
-        const existing = this.guestCache.loadStacks().filter((s) => s.id !== created.id);
-        this.guestCache.saveStacks([created, ...existing]);
-      }
-      return { item: created, source: "supabase" };
-    } catch (err) {
-      if (this.guestCache) {
-        const localItem = {
-          id: `local-stack-${Date.now()}`,
-          title: parsed.data.title,
-          category: parsed.data.category,
-          description: parsed.data.description,
-          tools: parsed.data.tools,
-          config: parsed.data.config,
-          createdAt: (/* @__PURE__ */ new Date()).toISOString(),
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        };
-        const existing = this.guestCache.loadStacks();
-        this.guestCache.saveStacks([localItem, ...existing]);
-        return { item: localItem, source: "local" };
-      }
-      throw err;
-    }
-  }
-  async deleteStack(id, opts) {
-    const cleanId = id.trim();
-    if (!cleanId) return { deleted: false, source: "local" };
-    if (this.guestCache) {
-      const existing = this.guestCache.loadStacks();
-      this.guestCache.saveStacks(existing.filter((item) => item.id !== cleanId));
-    }
-    if (opts?.authenticated === false || cleanId.startsWith("local-stack-") || cleanId.startsWith("guest-stack-")) {
-      return { deleted: true, source: "local" };
-    }
-    try {
-      const ok = await this.stacksRepository.deleteStack(cleanId, opts?.accessToken);
-      return { deleted: ok, source: "supabase" };
-    } catch {
-      return { deleted: true, source: "local" };
-    }
-  }
-  async listChallengeProgress(accessToken) {
-    try {
-      const remote = await this.challengeRepository.listProgress(accessToken);
-      if (this.guestCache) {
-        const local = this.guestCache.loadChallengeProgress();
-        const mergedMap = /* @__PURE__ */ new Map();
-        for (const item of local) mergedMap.set(item.challengeId, item);
-        for (const item of remote) mergedMap.set(item.challengeId, item);
-        const merged = [...mergedMap.values()];
-        this.guestCache.saveChallengeProgress(merged);
-        return { items: merged, source: remote.length > 0 ? "supabase" : "local" };
-      }
-      return { items: remote, source: "supabase" };
-    } catch {
-      const cached = this.guestCache ? this.guestCache.loadChallengeProgress() : [];
-      return { items: cached, source: "local" };
-    }
-  }
-  async saveChallengeProgress(payload, opts) {
-    const parsed = challengeProgressSchema.safeParse(payload);
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062A\u062D\u062F\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    const fallbackRecord = {
-      ...parsed.data,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    const persistLocal = (rec) => {
-      if (!this.guestCache) return;
-      const existing = this.guestCache.loadChallengeProgress().filter((item) => item.challengeId !== rec.challengeId);
-      this.guestCache.saveChallengeProgress([rec, ...existing]);
-    };
-    if (opts?.authenticated === false) {
-      persistLocal(fallbackRecord);
-      return { record: fallbackRecord, source: "local" };
-    }
-    try {
-      const saved = await this.challengeRepository.saveProgress(parsed.data, opts?.accessToken);
-      persistLocal(saved);
-      return { record: saved, source: "supabase" };
-    } catch {
-      persistLocal(fallbackRecord);
-      return { record: fallbackRecord, source: "local" };
-    }
-  }
-};
-
-// src/layers/07-application/adminUseCases.ts
-var AdminUseCases = class {
-  constructor(deps) {
-    this.repo = deps.repository;
-    this.auditLogger = deps.auditLogger;
-  }
-  async getStats() {
-    return this.repo.getStats();
-  }
-  async listUsers(filter) {
-    return this.repo.listUsers(filter);
-  }
-  async updateUserRole(actorId, targetUserId, role, meta) {
-    const parsed = adminRoleUpdateSchema.safeParse({ userId: targetUserId, role });
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u062A\u0639\u062F\u064A\u0644 \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    if (actorId === parsed.data.userId && parsed.data.role !== "admin") {
-      throw new Error("\u0644\u0627 \u064A\u0645\u0643\u0646\u0643 \u0633\u062D\u0628 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0645\u062F\u064A\u0631 \u0645\u0646 \u062D\u0633\u0627\u0628\u0643 \u0627\u0644\u062D\u0627\u0644\u064A \u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u0646\u0638\u0627\u0645 \u0645\u0646 \u0627\u0644\u0625\u063A\u0644\u0627\u0642.");
-    }
-    const updated = await this.repo.updateUserRole(parsed.data.userId, parsed.data.role);
-    await this.auditLogger?.recordEvent({
-      actorId,
-      action: "admin.role.update",
-      targetType: "profile",
-      targetId: parsed.data.userId,
-      ipHash: meta?.ipHash,
-      userAgent: meta?.userAgent,
-      metadata: { role: parsed.data.role }
-    });
-    return updated;
-  }
-  async suspendUser(actorId, targetUserId, durationDays, reason, meta) {
-    const parsed = adminSuspendSchema.safeParse({
-      userId: targetUserId,
-      durationDays,
-      reason
-    });
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0625\u064A\u0642\u0627\u0641 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    if (actorId === parsed.data.userId && parsed.data.durationDays !== null) {
-      throw new Error("\u0644\u0627 \u064A\u0645\u0643\u0646\u0643 \u062D\u0638\u0631 \u0623\u0648 \u0625\u064A\u0642\u0627\u0641 \u062D\u0633\u0627\u0628\u0643 \u0627\u0644\u062D\u0627\u0644\u064A.");
-    }
-    const suspendedUntil = parsed.data.durationDays !== null ? new Date(Date.now() + parsed.data.durationDays * 864e5).toISOString() : null;
-    const updated = await this.repo.suspendUser(parsed.data.userId, suspendedUntil);
-    await this.auditLogger?.recordEvent({
-      actorId,
-      action: suspendedUntil ? "admin.user.suspend" : "admin.user.unsuspend",
-      targetType: "profile",
-      targetId: parsed.data.userId,
-      ipHash: meta?.ipHash,
-      userAgent: meta?.userAgent,
-      metadata: {
-        durationDays: parsed.data.durationDays,
-        reason: parsed.data.reason ?? null
-      }
-    });
-    return updated;
-  }
-  async listReports(filter) {
-    return this.repo.listReports(filter);
-  }
-  async submitReport(reporterId, payload, meta) {
-    const parsed = reportCreateSchema.safeParse(payload);
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0628\u0644\u0627\u063A \u063A\u064A\u0631 \u0645\u0643\u062A\u0645\u0644\u0629");
-    }
-    const created = await this.repo.createReport(reporterId, parsed.data);
-    await this.auditLogger?.recordEvent({
-      actorId: reporterId,
-      action: "report.create",
-      targetType: parsed.data.targetType,
-      targetId: parsed.data.targetId,
-      ipHash: meta?.ipHash,
-      userAgent: meta?.userAgent,
-      metadata: { reason: parsed.data.reason }
-    });
-    return created;
-  }
-  async resolveReport(actorId, payload, meta) {
-    const parsed = reportResolutionSchema.safeParse(payload);
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0645\u0639\u0627\u0644\u062C\u0629 \u0627\u0644\u0628\u0644\u0627\u063A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    const resolved = await this.repo.resolveReport(actorId, parsed.data);
-    await this.auditLogger?.recordEvent({
-      actorId,
-      action: "report.resolve",
-      targetType: "content_report",
-      targetId: parsed.data.reportId,
-      ipHash: meta?.ipHash,
-      userAgent: meta?.userAgent,
-      metadata: { status: parsed.data.status }
-    });
-    return resolved;
-  }
-  async listCuratedContent(includeDrafts = true) {
-    return this.repo.listCuratedContent(includeDrafts);
-  }
-  async upsertCuratedContent(actorId, payload, meta) {
-    const parsed = curatedContentSchema.safeParse(payload);
-    if (!parsed.success) {
-      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0646\u0633\u0642 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
-    }
-    const saved = await this.repo.upsertCuratedContent(actorId, parsed.data);
-    await this.auditLogger?.recordEvent({
-      actorId,
-      action: "content.upsert",
-      targetType: "curated_content",
-      targetId: saved.id,
-      ipHash: meta?.ipHash,
-      userAgent: meta?.userAgent,
-      metadata: { kind: saved.kind, status: saved.status }
-    });
-    return saved;
-  }
-  async deleteCuratedContent(actorId, contentId, meta) {
-    if (!contentId.trim()) {
-      throw new Error("\u0645\u0639\u0631\u0641 \u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0645\u0637\u0644\u0648\u0628");
-    }
-    await this.repo.deleteCuratedContent(contentId.trim());
-    await this.auditLogger?.recordEvent({
-      actorId,
-      action: "content.delete",
-      targetType: "curated_content",
-      targetId: contentId.trim(),
-      ipHash: meta?.ipHash,
-      userAgent: meta?.userAgent
-    });
-  }
-  async listAuditLogs(limit = 50) {
-    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
-    return this.repo.listAuditLogs(safeLimit);
-  }
-};
-
-// src/layers/07-application/forumUseCases.ts
-var ForumUseCases = class {
-  constructor(deps) {
-    this.postRepository = deps.postRepository;
-    this.commentRepository = deps.commentRepository;
-    this.reactionRepository = deps.reactionRepository;
-  }
-  async listPosts(query = {}, accessToken) {
-    return this.postRepository.listPosts(query, accessToken);
-  }
-  async searchPosts(query, limit = 6, accessToken) {
-    const cleaned = query.trim();
-    if (!cleaned) return [];
-    if (this.postRepository.searchPosts) {
-      return this.postRepository.searchPosts(cleaned, limit, accessToken);
-    }
-    const res = await this.postRepository.listPosts(
-      { search: cleaned, limit, offset: 0 },
-      accessToken
-    );
-    return res.items;
-  }
-  async getPostById(id, accessToken) {
-    return this.postRepository.getPostById(id, accessToken);
-  }
-  async createPost(payload, accessToken) {
-    return this.postRepository.createPost(payload, accessToken);
-  }
-  async updatePost(id, payload, accessToken) {
-    return this.postRepository.updatePost(id, payload, accessToken);
-  }
-  async deletePost(id, accessToken) {
-    return this.postRepository.deletePost(id, accessToken);
-  }
-  async listComments(postId, accessToken) {
-    return this.commentRepository.listCommentsByPostId(postId, accessToken);
-  }
-  async createComment(postId, payload, accessToken) {
-    return this.commentRepository.createComment(postId, payload, accessToken);
-  }
-  async deleteComment(commentId, accessToken) {
-    return this.commentRepository.deleteComment(commentId, accessToken);
-  }
-  async addReaction(payload, accessToken) {
-    return this.reactionRepository.addReaction(payload, accessToken);
-  }
-  async removeReaction(payload, accessToken) {
-    return this.reactionRepository.removeReaction(payload, accessToken);
-  }
-};
-
 // src/layers/12-data-adapters/server/SupabaseAuthAdapter.ts
 import { createClient } from "@supabase/supabase-js";
+
+// src/layers/12-data-adapters/server/supabaseErrors.ts
+var READ_ONLY_DB_USER_MESSAGE = "\u0627\u0644\u062E\u062F\u0645\u0629 \u063A\u064A\u0631 \u0645\u062A\u0627\u062D\u0629 \u0645\u0624\u0642\u062A\u0627\u064B \u0628\u0633\u0628\u0628 \u0627\u0645\u062A\u0644\u0627\u0621 \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A. \u064A\u0631\u062C\u0649 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0644\u0627\u062D\u0642\u0627\u064B \u0623\u0648 \u0627\u0644\u062A\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0625\u062F\u0627\u0631\u0629.";
+function isReadOnlyDatabaseError(error) {
+  if (!error || typeof error !== "object") {
+    if (typeof error === "string") {
+      const lower = error.toLowerCase();
+      return lower.includes("25006") || lower.includes("read-only") || lower.includes("read_only") || lower.includes("read_only_sql_transaction");
+    }
+    return false;
+  }
+  const err = error;
+  const code = typeof err.code === "string" ? err.code.trim() : "";
+  if (code === "25006") {
+    return true;
+  }
+  const combined = `${err.message ?? ""} ${err.details ?? ""} ${err.hint ?? ""}`.toLowerCase();
+  return combined.includes("25006") || combined.includes("read_only_sql_transaction") || combined.includes("read-only transaction") || combined.includes("read-only mode") || combined.includes("in a read-only") || combined.includes("read only") || combined.includes("read-only");
+}
+function detectSupabaseKeyType(serviceRoleKey, anonKey) {
+  const trimmedKey = serviceRoleKey?.trim();
+  if (!trimmedKey) {
+    return "missing";
+  }
+  const trimmedAnon = anonKey?.trim();
+  if (trimmedAnon && trimmedKey === trimmedAnon) {
+    return "same_as_anon";
+  }
+  if (trimmedKey.startsWith("sb_publishable_")) {
+    return "publishable";
+  }
+  if (trimmedKey.startsWith("sb_secret_")) {
+    return "secret";
+  }
+  if (trimmedKey.startsWith("eyJ")) {
+    return "jwt";
+  }
+  return "secret";
+}
+
+// src/layers/12-data-adapters/server/SupabaseAuthAdapter.ts
 var SupabaseAuthAdapter = class {
   constructor(config) {
     this.url = config.url;
     this.anonKey = config.anonKey;
     this.appUrl = config.appUrl;
+    const keyType = detectSupabaseKeyType(config.serviceRoleKey, config.anonKey);
+    this.hasRealServiceRole = keyType === "secret" || keyType === "jwt";
     this.serviceClient = createClient(config.url, config.serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false }
     });
@@ -1211,6 +644,9 @@ var SupabaseAuthAdapter = class {
     if (!firstAttempt.error && firstAttempt.data) {
       return firstAttempt.data;
     }
+    if (isReadOnlyDatabaseError(firstAttempt.error)) {
+      throw new Error(READ_ONLY_DB_USER_MESSAGE);
+    }
     const fallbackUsername = `${candidateUsername.slice(0, 22)}_${suffix}`;
     const secondAttempt = await userClient.from("profiles").upsert(
       {
@@ -1226,19 +662,48 @@ var SupabaseAuthAdapter = class {
     if (secondAttempt.data) {
       return secondAttempt.data;
     }
+    if (isReadOnlyDatabaseError(secondAttempt.error)) {
+      throw new Error(READ_ONLY_DB_USER_MESSAGE);
+    }
     const existing = await userClient.from("profiles").select("username, display_name, avatar_url, is_admin, deleted_at").eq("id", userId).maybeSingle();
     return existing.data ?? null;
+  }
+  async ensureProfileViaRpc(userId, email, accessToken) {
+    const rpcClient = this.hasRealServiceRole ? this.serviceClient : accessToken ? this.createAnonClient(accessToken) : null;
+    if (!rpcClient) {
+      return false;
+    }
+    const { data: rpcData, error: rpcErr } = await rpcClient.rpc("ensure_user_profile", {
+      user_id: userId,
+      user_email: email
+    });
+    if (rpcErr) {
+      if (isReadOnlyDatabaseError(rpcErr)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
+      return false;
+    }
+    const payload = rpcData;
+    if (payload?.read_only || payload?.code === "25006") {
+      throw new Error(READ_ONLY_DB_USER_MESSAGE);
+    }
+    return Boolean(payload?.ensured);
   }
   async mapUserSession(userId, fallbackEmail, emailVerified, accessToken, userMetadata) {
     const readerClient = accessToken ? this.createAnonClient(accessToken) : this.serviceClient;
     let { data: profile } = await readerClient.from("profiles").select("username, display_name, avatar_url, is_admin, deleted_at").eq("id", userId).maybeSingle();
-    if (!profile && accessToken) {
-      profile = await this.ensureProfileWithUserClient(
-        readerClient,
-        userId,
-        fallbackEmail,
-        userMetadata
-      );
+    if (!profile && (accessToken || this.hasRealServiceRole)) {
+      await this.ensureProfileViaRpc(userId, fallbackEmail, accessToken);
+      const refetched = await readerClient.from("profiles").select("username, display_name, avatar_url, is_admin, deleted_at").eq("id", userId).maybeSingle();
+      profile = refetched.data;
+      if (!profile && accessToken) {
+        profile = await this.ensureProfileWithUserClient(
+          readerClient,
+          userId,
+          fallbackEmail,
+          userMetadata
+        );
+      }
     }
     if (profile?.deleted_at) {
       throw new Error("\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062F\u062E\u0648\u0644 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629");
@@ -1270,29 +735,28 @@ var SupabaseAuthAdapter = class {
       throw new Error("\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644");
     }
     if (rpcAvail.error) {
-      const { data: existingUsername } = await this.serviceClient.from("profiles").select("id").ilike("username", normalizedUsername).maybeSingle();
+      if (isReadOnlyDatabaseError(rpcAvail.error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
+      const { data: existingUsername, error: queryErr } = await this.serviceClient.from("profiles").select("id").ilike("username", normalizedUsername).maybeSingle();
+      if (isReadOnlyDatabaseError(queryErr)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       if (existingUsername) {
         throw new Error("\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644");
       }
     }
-    const client = this.createAnonClient();
-    const { data: signUpData, error } = await client.auth.signUp({
-      email: data.email,
-      password: data.password,
-      options: {
-        emailRedirectTo: `${targetOrigin}/verify-email`,
-        data: {
-          username: normalizedUsername,
-          display_name: data.displayName
-        }
+    const mapSignUpAuthError = (error) => {
+      if (isReadOnlyDatabaseError(error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
       }
-    });
-    if (error || !signUpData.user) {
-      const msg = error?.message?.toLowerCase() ?? "";
-      if (msg.includes("already") || msg.includes("registered")) {
+      const errObj = error;
+      const msg = errObj?.message?.toLowerCase() ?? "";
+      const code = errObj?.code?.toLowerCase() ?? "";
+      if (msg.includes("already") || msg.includes("registered") || code === "email_exists") {
         throw new Error("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644. \u064A\u0645\u0643\u0646\u0643 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644 \u0645\u0628\u0627\u0634\u0631\u0629.");
       }
-      if (msg.includes("rate limit") || error?.status === 429) {
+      if (msg.includes("rate limit") || errObj?.status === 429) {
         throw new Error(
           "\u062A\u0645 \u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D \u0644\u0625\u0631\u0633\u0627\u0644 \u0631\u0633\u0627\u0626\u0644 \u0627\u0644\u062A\u062D\u0642\u0642 \u0641\u064A Supabase \u062D\u0627\u0644\u064A\u0627\u064B. \u0627\u0646\u062A\u0638\u0631 \u0642\u0644\u064A\u0644\u0627\u064B \u062B\u0645 \u062D\u0627\u0648\u0644 \u0645\u062C\u062F\u062F\u0627\u064B \u0623\u0648 \u0627\u062F\u062E\u0644 \u0639\u0628\u0631 Google / GitHub."
         );
@@ -1303,56 +767,122 @@ var SupabaseAuthAdapter = class {
       if (msg.includes("invalid") && msg.includes("email")) {
         throw new Error("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645.");
       }
-      if (msg.includes("database error") || error?.status === 500) {
+      if (msg.includes("database error") || errObj?.status === 500) {
         throw new Error(
-          "\u062A\u0639\u0630\u0631 \u062D\u0641\u0638 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u062C\u062F\u064A\u062F \u0641\u064A \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A. \u064A\u0631\u062C\u0649 \u062A\u0637\u0628\u064A\u0642 \u062A\u0631\u062D\u064A\u0644 \u0625\u0635\u0644\u0627\u062D \u0645\u0634\u063A\u0651\u0644 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A \u062B\u0645 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629."
+          "\u062A\u0639\u0630\u0631 \u062D\u0641\u0638 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u062C\u062F\u064A\u062F \u0641\u064A \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A. \u064A\u0631\u062C\u0649 \u062A\u0637\u0628\u064A\u0642 \u0623\u062D\u062F\u062B \u062A\u0631\u062D\u064A\u0644 SQL \u0644\u0644\u0645\u0635\u0627\u062F\u0642\u0629 \u062B\u0645 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629."
         );
       }
       if (msg.includes("password")) {
         throw new Error("\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0644\u0627 \u062A\u0633\u062A\u0648\u0641\u064A \u0634\u0631\u0648\u0637 \u0627\u0644\u0642\u0648\u0629 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629.");
       }
       throw new Error("\u062A\u0639\u0630\u0631 \u0625\u062A\u0645\u0627\u0645 \u0627\u0644\u062A\u0633\u062C\u064A\u0644. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062F\u062E\u0644\u0629 \u0648\u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649.");
+    };
+    let createdUserId = "";
+    let emailConfirmedAt = null;
+    let sessionTokens = null;
+    if (this.hasRealServiceRole) {
+      const { data: adminCreated, error: adminErr } = await this.serviceClient.auth.admin.createUser({
+        email: data.email,
+        password: data.password,
+        email_confirm: true,
+        user_metadata: {
+          username: normalizedUsername,
+          display_name: data.displayName
+        }
+      });
+      if (adminErr || !adminCreated.user) {
+        mapSignUpAuthError(adminErr);
+      }
+      createdUserId = adminCreated.user.id;
+      emailConfirmedAt = adminCreated.user.email_confirmed_at ?? (/* @__PURE__ */ new Date()).toISOString();
+      const anonSignIn = this.createAnonClient();
+      const { data: signedInData } = await anonSignIn.auth.signInWithPassword({
+        email: data.email,
+        password: data.password
+      });
+      if (signedInData?.session) {
+        sessionTokens = {
+          access_token: signedInData.session.access_token,
+          refresh_token: signedInData.session.refresh_token
+        };
+      }
+    } else {
+      const client = this.createAnonClient();
+      const { data: signUpData, error } = await client.auth.signUp({
+        email: data.email,
+        password: data.password,
+        options: {
+          emailRedirectTo: `${targetOrigin}/verify-email`,
+          data: {
+            username: normalizedUsername,
+            display_name: data.displayName
+          }
+        }
+      });
+      if (error || !signUpData.user) {
+        mapSignUpAuthError(error);
+      }
+      createdUserId = signUpData.user.id;
+      emailConfirmedAt = signUpData.user.email_confirmed_at;
+      if (signUpData.session) {
+        sessionTokens = {
+          access_token: signUpData.session.access_token,
+          refresh_token: signUpData.session.refresh_token
+        };
+      }
     }
-    const profileWriter = signUpData.session?.access_token ? this.createAnonClient(signUpData.session.access_token) : this.serviceClient;
-    const { data: existingSelf } = await profileWriter.from("profiles").select("id").eq("id", signUpData.user.id).maybeSingle();
+    await this.ensureProfileViaRpc(createdUserId, data.email, sessionTokens?.access_token);
+    const profileWriter = sessionTokens?.access_token ? this.createAnonClient(sessionTokens.access_token) : this.serviceClient;
+    const { data: existingSelf, error: selfQueryErr } = await profileWriter.from("profiles").select("id").eq("id", createdUserId).maybeSingle();
+    if (isReadOnlyDatabaseError(selfQueryErr)) {
+      throw new Error(READ_ONLY_DB_USER_MESSAGE);
+    }
     if (!existingSelf) {
       const { error: profileError } = await profileWriter.from("profiles").upsert(
         {
-          id: signUpData.user.id,
+          id: createdUserId,
           username: normalizedUsername,
           display_name: data.displayName,
           email: data.email,
           is_public: true,
-          is_admin: false
+          is_admin: false,
+          role: "user"
         },
         { onConflict: "id", ignoreDuplicates: true }
       );
       if (profileError) {
+        if (isReadOnlyDatabaseError(profileError)) {
+          throw new Error(READ_ONLY_DB_USER_MESSAGE);
+        }
         const isUniqueViolation = profileError.code === "23505";
-        const isRlsWithoutServiceRole = !signUpData.session?.access_token && (profileError.code === "42501" || profileError.message.toLowerCase().includes("row-level security"));
+        const isRlsWithoutServiceRole = !sessionTokens?.access_token && !this.hasRealServiceRole && (profileError.code === "42501" || profileError.message.toLowerCase().includes("row-level security"));
         if (isUniqueViolation) {
-          await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => void 0);
+          if (this.hasRealServiceRole) {
+            await this.serviceClient.auth.admin.deleteUser(createdUserId).catch(() => void 0);
+          }
           throw new Error("\u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644");
         }
         if (!isRlsWithoutServiceRole) {
-          await this.serviceClient.auth.admin.deleteUser(signUpData.user.id).catch(() => void 0);
+          if (this.hasRealServiceRole) {
+            await this.serviceClient.auth.admin.deleteUser(createdUserId).catch(() => void 0);
+          }
           throw new Error("\u062A\u0639\u0630\u0631 \u0625\u0646\u0634\u0627\u0621 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A\u060C \u0631\u0628\u0645\u0627 \u0627\u0633\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644.");
         }
       }
     }
     return {
       user: {
-        id: signUpData.user.id,
+        id: createdUserId,
         email: data.email,
         username: normalizedUsername,
         displayName: data.displayName,
         avatarUrl: null,
         isAdmin: false,
-        emailVerified: Boolean(signUpData.user.email_confirmed_at || signUpData.session)
+        emailVerified: Boolean(emailConfirmedAt || sessionTokens)
       },
-      requiresEmailVerification: !signUpData.session,
-      accessToken: signUpData.session?.access_token,
-      refreshToken: signUpData.session?.refresh_token
+      requiresEmailVerification: !sessionTokens,
+      accessToken: sessionTokens?.access_token,
+      refreshToken: sessionTokens?.refresh_token
     };
   }
   async login(data) {
@@ -1362,14 +892,33 @@ var SupabaseAuthAdapter = class {
       password: data.password
     });
     if (error || !signInData.session || !signInData.user) {
+      if (isReadOnlyDatabaseError(error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       const msg = error?.message?.toLowerCase() ?? "";
-      if (msg.includes("email not confirmed")) {
+      const code = error?.code?.toLowerCase() ?? "";
+      if (msg.includes("email not confirmed") || code === "email_not_confirmed") {
         throw new Error("\u064A\u0631\u062C\u0649 \u062A\u0623\u0643\u064A\u062F \u0628\u0631\u064A\u062F\u0643 \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u0639\u0628\u0631 \u0627\u0644\u0631\u0627\u0628\u0637 \u0627\u0644\u0645\u0631\u0633\u0644 \u0625\u0644\u064A\u0643 \u0642\u0628\u0644 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644.");
+      }
+      if (msg.includes("user not found") || code === "user_not_found") {
+        throw new Error("\u0627\u0644\u062D\u0633\u0627\u0628 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F. \u064A\u0645\u0643\u0646\u0643 \u0625\u0646\u0634\u0627\u0621 \u062D\u0633\u0627\u0628 \u0645\u0637\u0648\u0631 \u062C\u062F\u064A\u062F.");
+      }
+      if (msg.includes("invalid login credentials") || code === "invalid_credentials" || msg.includes("invalid_grant")) {
+        throw new Error("\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062F\u062E\u0648\u0644 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629. \u062A\u0623\u0643\u062F \u0645\u0646 \u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u0648\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631.");
       }
       throw new Error("\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062F\u062E\u0648\u0644 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629");
     }
     if (!signInData.user.email_confirmed_at) {
       throw new Error("\u064A\u0631\u062C\u0649 \u062A\u0623\u0643\u064A\u062F \u0628\u0631\u064A\u062F\u0643 \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u0639\u0628\u0631 \u0627\u0644\u0631\u0627\u0628\u0637 \u0627\u0644\u0645\u0631\u0633\u0644 \u0625\u0644\u064A\u0643 \u0642\u0628\u0644 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644.");
+    }
+    const userClient = this.createAnonClient(signInData.session.access_token);
+    const { data: existingProfile } = await userClient.from("profiles").select("id").eq("id", signInData.user.id).maybeSingle();
+    if (!existingProfile) {
+      await this.ensureProfileViaRpc(
+        signInData.user.id,
+        signInData.user.email ?? data.email,
+        signInData.session.access_token
+      );
     }
     const user = await this.mapUserSession(
       signInData.user.id,
@@ -1663,6 +1212,9 @@ var SupabaseAuthAdapter = class {
     const userClient = this.createAnonClient(accessToken);
     const { error } = await userClient.from("profiles").update({ deleted_at: (/* @__PURE__ */ new Date()).toISOString(), is_public: false }).eq("id", current.id);
     if (error) {
+      if (isReadOnlyDatabaseError(error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       throw new Error("\u062A\u0639\u0630\u0631 \u062D\u0630\u0641 \u0627\u0644\u062D\u0633\u0627\u0628");
     }
     await this.logout(accessToken);
@@ -1808,6 +1360,9 @@ var SupabaseProfileRepository = class {
       error = legacy.error;
     }
     if (error || !updated) {
+      if (isReadOnlyDatabaseError(error)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       throw new Error("\u062A\u0639\u0630\u0631 \u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A");
     }
     return this.toDomainProfile(updated, true, accessToken);
@@ -1833,10 +1388,16 @@ var SupabaseProfileRepository = class {
       storageClient = userClient;
     }
     if (uploadError) {
+      if (isReadOnlyDatabaseError(uploadError)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       throw new Error("\u062A\u0639\u0630\u0631 \u062D\u0641\u0638 \u0627\u0644\u0635\u0648\u0631\u0629 \u0627\u0644\u0634\u062E\u0635\u064A\u0629");
     }
     const { error: updateErr } = await userClient.from("profiles").update({ avatar_url: objectPath }).eq("id", userId);
     if (updateErr) {
+      if (isReadOnlyDatabaseError(updateErr)) {
+        throw new Error(READ_ONLY_DB_USER_MESSAGE);
+      }
       throw new Error("\u062A\u0639\u0630\u0631 \u0631\u0628\u0637 \u0627\u0644\u0635\u0648\u0631\u0629 \u0628\u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A");
     }
     const { data: signed } = await storageClient.storage.from("avatars").createSignedUrl(objectPath, 3600);
@@ -4760,6 +4321,617 @@ var InMemoryDemoForumRepository = class {
   }
 };
 
+// src/layers/09-business-rules/searchRules.ts
+function countUnreadNotifications(items) {
+  let count = 0;
+  for (const item of items) {
+    if (!item.readAt && item.isRead !== true) count += 1;
+  }
+  return count;
+}
+function filterNotifications(items, filter) {
+  if (filter === "unread") {
+    return items.filter((item) => item.readAt === null && item.isRead !== true);
+  }
+  if (filter === "mentions") {
+    return items.filter((item) => item.type === "mention");
+  }
+  if (filter === "comments") {
+    return items.filter((item) => item.type === "comment" || item.type === "reply");
+  }
+  return items;
+}
+
+// src/layers/07-application/authUseCases.ts
+var AuthUseCases = class {
+  constructor(deps) {
+    this.auth = deps.authContract;
+    this.auditLogger = deps.auditLogger;
+  }
+  async register(input) {
+    const parsed = registerSchema.safeParse({
+      email: input.email,
+      password: input.password,
+      username: normalizeUsername(input.username),
+      displayName: input.displayName
+    });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062A\u0633\u062C\u064A\u0644 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    const result = await this.auth.register({
+      ...parsed.data,
+      appUrl: input.appUrl
+    });
+    await this.auditLogger?.recordEvent({
+      actorId: result.user.id,
+      action: "auth.register",
+      targetType: "user",
+      targetId: result.user.id
+    });
+    return result;
+  }
+  async login(input) {
+    const parsed = loginSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new Error("\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062F\u062E\u0648\u0644 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629");
+    }
+    const session = await this.auth.login(parsed.data);
+    await this.auditLogger?.recordEvent({
+      actorId: session.user.id,
+      action: "auth.login",
+      targetType: "user",
+      targetId: session.user.id
+    });
+    return session;
+  }
+  async refreshSession(refreshToken) {
+    return this.auth.refreshSession(refreshToken);
+  }
+  async getCurrentUser(accessToken) {
+    return this.auth.getCurrentUser(accessToken);
+  }
+  async logout(accessToken) {
+    await this.auth.logout(accessToken);
+  }
+  async requestPasswordReset(email, appUrl) {
+    const parsed = resetRequestSchema.safeParse({ email });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
+    }
+    return this.auth.requestPasswordReset(parsed.data.email, appUrl);
+  }
+  async confirmPasswordReset(token, newPassword, accessToken) {
+    const parsed = resetConfirmSchema.safeParse({ token, accessToken, password: newPassword });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u062A\u0639\u064A\u064A\u0646 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    await this.auth.confirmPasswordReset(
+      parsed.data.token,
+      parsed.data.password,
+      parsed.data.accessToken
+    );
+  }
+  async verifyEmail(token, type) {
+    const parsed = verifyEmailSchema.safeParse({ token, type });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0631\u0645\u0632 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0637\u0644\u0648\u0628");
+    }
+    return this.auth.verifyEmail(parsed.data.token, parsed.data.type);
+  }
+  async resendVerification(email, appUrl) {
+    const parsed = resetRequestSchema.safeParse({ email });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
+    }
+    if (!this.auth.resendVerification) {
+      return {
+        message: "\u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u062D\u0633\u0627\u0628 \u063A\u064A\u0631 \u0645\u0641\u0639\u0651\u0644 \u0628\u0639\u062F\u060C \u0641\u0633\u064A\u062A\u0645 \u0625\u0631\u0633\u0627\u0644 \u0631\u0627\u0628\u0637 \u0627\u0644\u062A\u0623\u0643\u064A\u062F \u0625\u0644\u0649 \u0628\u0631\u064A\u062F\u0643 \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A."
+      };
+    }
+    return this.auth.resendVerification(parsed.data.email, appUrl);
+  }
+  async establishSessionFromTokens(accessToken, refreshToken) {
+    if (!this.auth.establishSessionFromTokens) {
+      throw new Error("\u062A\u0628\u0627\u062F\u0644 \u0627\u0644\u062C\u0644\u0633\u0629 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
+    }
+    return this.auth.establishSessionFromTokens(accessToken, refreshToken);
+  }
+  async completeOAuthHandoff(handoffToken) {
+    if (!this.auth.completeOAuthHandoff) {
+      throw new Error("\u062A\u0633\u0644\u064A\u0645 \u062C\u0644\u0633\u0629 \u0627\u0644\u0645\u0635\u0627\u062F\u0642\u0629 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
+    }
+    const session = await this.auth.completeOAuthHandoff(handoffToken);
+    await this.auditLogger?.recordEvent({
+      actorId: session.user.id,
+      action: "auth.oauth_handoff",
+      targetType: "user",
+      targetId: session.user.id
+    });
+    return session;
+  }
+  async changePassword(currentPassword, newPassword, accessToken) {
+    if (!this.auth.changePassword) {
+      throw new Error("\u062A\u063A\u064A\u064A\u0631 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
+    }
+    const parsed = changePasswordSchema.safeParse({ currentPassword, newPassword });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u064A\u0631 \u0645\u0633\u062A\u0648\u0641\u064A\u0629 \u0644\u0644\u0634\u0631\u0648\u0637");
+    }
+    await this.auth.changePassword(
+      parsed.data.currentPassword,
+      parsed.data.newPassword,
+      accessToken
+    );
+  }
+  async changeEmail(newEmail, accessToken) {
+    if (!this.auth.changeEmail) {
+      throw new Error("\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
+    }
+    const parsed = changeEmailSchema.safeParse({ newEmail });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
+    }
+    return this.auth.changeEmail(parsed.data.newEmail, accessToken);
+  }
+  async listActiveSessions(accessToken) {
+    if (!this.auth.listActiveSessions) return [];
+    return this.auth.listActiveSessions(accessToken);
+  }
+  async revokeSession(sessionId, accessToken) {
+    if (!this.auth.revokeSession) return;
+    await this.auth.revokeSession(sessionId, accessToken);
+  }
+  async softDeleteAccount(accessToken) {
+    if (!this.auth.softDeleteAccount) {
+      throw new Error("\u062D\u0630\u0641 \u0627\u0644\u062D\u0633\u0627\u0628 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639");
+    }
+    await this.auth.softDeleteAccount(accessToken);
+  }
+};
+
+// src/layers/07-application/profileUseCases.ts
+var ProfileUseCases = class {
+  constructor(deps) {
+    this.profiles = deps.profileRepository;
+    this.bioDrafts = deps.bioDraftStorage;
+    this.auditLogger = deps.auditLogger;
+  }
+  async getPublicProfile(username, accessToken) {
+    const cleaned = username.trim().toLowerCase();
+    if (!cleaned) return null;
+    return this.profiles.getByUsername(cleaned, accessToken);
+  }
+  async getProfileById(userId, accessToken) {
+    if (!userId) return null;
+    return this.profiles.getById(userId, accessToken);
+  }
+  async searchProfiles(query, limit = 6, accessToken) {
+    const cleaned = query.trim();
+    if (!cleaned || !this.profiles.searchProfiles) return [];
+    return this.profiles.searchProfiles(cleaned, limit, accessToken);
+  }
+  async listPublicProfiles(limit = 24, offset = 0, accessToken) {
+    if (!this.profiles.listPublicProfiles) return [];
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const safeOffset = Math.max(offset, 0);
+    return this.profiles.listPublicProfiles(safeLimit, safeOffset, accessToken);
+  }
+  async updateProfile(userId, payload, accessToken) {
+    const parsed = profileUpdateSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    const updated = await this.profiles.updateProfile(userId, parsed.data, accessToken);
+    this.bioDrafts.clearBioDraft();
+    await this.auditLogger?.recordEvent({
+      actorId: userId,
+      action: "profile.update",
+      targetType: "profile",
+      targetId: userId
+    });
+    return updated;
+  }
+  async uploadAvatar(userId, payload, accessToken) {
+    if (!this.profiles.uploadAvatarBinary) {
+      throw new Error("\u0631\u0641\u0639 \u0627\u0644\u0635\u0648\u0631\u0629 \u0627\u0644\u0634\u062E\u0635\u064A\u0629 \u063A\u064A\u0631 \u0645\u062A\u0627\u062D \u062D\u0627\u0644\u064A\u0627\u064B");
+    }
+    const detectedMime = detectImageMimeFromMagicBytes(payload.bytes);
+    if (!detectedMime) {
+      throw new Error("\u0635\u064A\u063A\u0629 \u0627\u0644\u0635\u0648\u0631\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629. \u064A\u0631\u062C\u0649 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0635\u0648\u0631\u0629 JPEG \u0623\u0648 PNG \u0623\u0648 WebP \u062D\u0642\u064A\u0642\u064A\u0629.");
+    }
+    const metaCheck = validateAvatarFileMeta(payload.bytes.byteLength, detectedMime);
+    if (!metaCheck.ok) {
+      throw new Error(metaCheck.error ?? "\u062D\u062C\u0645 \u0623\u0648 \u0646\u0648\u0639 \u0627\u0644\u0635\u0648\u0631\u0629 \u063A\u064A\u0631 \u0645\u0633\u0645\u0648\u062D");
+    }
+    const result = await this.profiles.uploadAvatarBinary(
+      userId,
+      { ...payload, mimeType: detectedMime },
+      accessToken
+    );
+    await this.auditLogger?.recordEvent({
+      actorId: userId,
+      action: "profile.avatar_upload",
+      targetType: "profile",
+      targetId: userId
+    });
+    return result;
+  }
+  loadOfflineBioDraft() {
+    return this.bioDrafts.loadBioDraft();
+  }
+  saveOfflineBioDraft(bio) {
+    this.bioDrafts.saveBioDraft(bio);
+  }
+  clearOfflineBioDraft() {
+    this.bioDrafts.clearBioDraft();
+  }
+};
+
+// src/layers/07-application/notificationUseCases.ts
+var NotificationUseCases = class {
+  constructor(deps) {
+    this.repository = deps.repository;
+    this.auditLogger = deps.auditLogger;
+  }
+  async listNotifications(userId, accessToken) {
+    const items = await this.repository.listForUser(userId, accessToken);
+    return {
+      items,
+      unreadCount: countUnreadNotifications(items)
+    };
+  }
+  async markAsRead(userId, notificationId, accessToken) {
+    const parsed = notificationIdSchema.safeParse(notificationId);
+    if (!parsed.success) {
+      throw new Error("\u0645\u0639\u0631\u0651\u0641 \u0627\u0644\u0625\u0634\u0639\u0627\u0631 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D");
+    }
+    return this.repository.markAsRead(userId, parsed.data, accessToken);
+  }
+  async markAllAsRead(userId, accessToken) {
+    return this.repository.markAllAsRead(userId, accessToken);
+  }
+  async createNotification(actor, input, accessToken) {
+    const parsed = createNotificationSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0625\u0634\u0639\u0627\u0631 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    const created = await this.repository.createNotification(actor, parsed.data, accessToken);
+    if (this.auditLogger) {
+      await this.auditLogger.recordEvent({
+        actorId: actor.id,
+        action: `notification.create.${parsed.data.type}`,
+        targetType: parsed.data.targetType
+      });
+    }
+    return created;
+  }
+  filterItems(items, filter) {
+    return filterNotifications(items, filter);
+  }
+  countUnread(items) {
+    return countUnreadNotifications(items);
+  }
+};
+
+// src/layers/07-application/stacksUseCases.ts
+var StacksUseCases = class {
+  constructor(deps) {
+    this.stacksRepository = deps.stacksRepository;
+    this.challengeRepository = deps.challengeRepository;
+    this.guestCache = deps.guestCache;
+  }
+  async listStacks(accessToken) {
+    try {
+      const items = await this.stacksRepository.listStacks(accessToken);
+      if (this.guestCache && items.length > 0) {
+        this.guestCache.saveStacks(items);
+      }
+      return { items, source: "supabase" };
+    } catch {
+      const cached = this.guestCache ? this.guestCache.loadStacks() : [];
+      return { items: cached, source: "local" };
+    }
+  }
+  async createStack(input, opts) {
+    const parsed = stackCreateSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0628\u064A\u0626\u0629 \u0627\u0644\u0639\u0645\u0644 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    if (opts?.authenticated === false) {
+      const localItem = {
+        id: `local-stack-${Date.now()}`,
+        title: parsed.data.title,
+        category: parsed.data.category,
+        description: parsed.data.description,
+        tools: parsed.data.tools,
+        config: parsed.data.config,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      if (this.guestCache) {
+        const existing = this.guestCache.loadStacks();
+        this.guestCache.saveStacks([localItem, ...existing]);
+      }
+      return { item: localItem, source: "local" };
+    }
+    try {
+      const created = await this.stacksRepository.createStack(parsed.data, opts?.accessToken);
+      if (this.guestCache) {
+        const existing = this.guestCache.loadStacks().filter((s) => s.id !== created.id);
+        this.guestCache.saveStacks([created, ...existing]);
+      }
+      return { item: created, source: "supabase" };
+    } catch (err) {
+      if (this.guestCache) {
+        const localItem = {
+          id: `local-stack-${Date.now()}`,
+          title: parsed.data.title,
+          category: parsed.data.category,
+          description: parsed.data.description,
+          tools: parsed.data.tools,
+          config: parsed.data.config,
+          createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        };
+        const existing = this.guestCache.loadStacks();
+        this.guestCache.saveStacks([localItem, ...existing]);
+        return { item: localItem, source: "local" };
+      }
+      throw err;
+    }
+  }
+  async deleteStack(id, opts) {
+    const cleanId = id.trim();
+    if (!cleanId) return { deleted: false, source: "local" };
+    if (this.guestCache) {
+      const existing = this.guestCache.loadStacks();
+      this.guestCache.saveStacks(existing.filter((item) => item.id !== cleanId));
+    }
+    if (opts?.authenticated === false || cleanId.startsWith("local-stack-") || cleanId.startsWith("guest-stack-")) {
+      return { deleted: true, source: "local" };
+    }
+    try {
+      const ok = await this.stacksRepository.deleteStack(cleanId, opts?.accessToken);
+      return { deleted: ok, source: "supabase" };
+    } catch {
+      return { deleted: true, source: "local" };
+    }
+  }
+  async listChallengeProgress(accessToken) {
+    try {
+      const remote = await this.challengeRepository.listProgress(accessToken);
+      if (this.guestCache) {
+        const local = this.guestCache.loadChallengeProgress();
+        const mergedMap = /* @__PURE__ */ new Map();
+        for (const item of local) mergedMap.set(item.challengeId, item);
+        for (const item of remote) mergedMap.set(item.challengeId, item);
+        const merged = [...mergedMap.values()];
+        this.guestCache.saveChallengeProgress(merged);
+        return { items: merged, source: remote.length > 0 ? "supabase" : "local" };
+      }
+      return { items: remote, source: "supabase" };
+    } catch {
+      const cached = this.guestCache ? this.guestCache.loadChallengeProgress() : [];
+      return { items: cached, source: "local" };
+    }
+  }
+  async saveChallengeProgress(payload, opts) {
+    const parsed = challengeProgressSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062A\u062D\u062F\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    const fallbackRecord = {
+      ...parsed.data,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    const persistLocal = (rec) => {
+      if (!this.guestCache) return;
+      const existing = this.guestCache.loadChallengeProgress().filter((item) => item.challengeId !== rec.challengeId);
+      this.guestCache.saveChallengeProgress([rec, ...existing]);
+    };
+    if (opts?.authenticated === false) {
+      persistLocal(fallbackRecord);
+      return { record: fallbackRecord, source: "local" };
+    }
+    try {
+      const saved = await this.challengeRepository.saveProgress(parsed.data, opts?.accessToken);
+      persistLocal(saved);
+      return { record: saved, source: "supabase" };
+    } catch {
+      persistLocal(fallbackRecord);
+      return { record: fallbackRecord, source: "local" };
+    }
+  }
+};
+
+// src/layers/07-application/adminUseCases.ts
+var AdminUseCases = class {
+  constructor(deps) {
+    this.repo = deps.repository;
+    this.auditLogger = deps.auditLogger;
+  }
+  async getStats() {
+    return this.repo.getStats();
+  }
+  async listUsers(filter) {
+    return this.repo.listUsers(filter);
+  }
+  async updateUserRole(actorId, targetUserId, role, meta) {
+    const parsed = adminRoleUpdateSchema.safeParse({ userId: targetUserId, role });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u062A\u0639\u062F\u064A\u0644 \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    if (actorId === parsed.data.userId && parsed.data.role !== "admin") {
+      throw new Error("\u0644\u0627 \u064A\u0645\u0643\u0646\u0643 \u0633\u062D\u0628 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0645\u062F\u064A\u0631 \u0645\u0646 \u062D\u0633\u0627\u0628\u0643 \u0627\u0644\u062D\u0627\u0644\u064A \u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u0646\u0638\u0627\u0645 \u0645\u0646 \u0627\u0644\u0625\u063A\u0644\u0627\u0642.");
+    }
+    const updated = await this.repo.updateUserRole(parsed.data.userId, parsed.data.role);
+    await this.auditLogger?.recordEvent({
+      actorId,
+      action: "admin.role.update",
+      targetType: "profile",
+      targetId: parsed.data.userId,
+      ipHash: meta?.ipHash,
+      userAgent: meta?.userAgent,
+      metadata: { role: parsed.data.role }
+    });
+    return updated;
+  }
+  async suspendUser(actorId, targetUserId, durationDays, reason, meta) {
+    const parsed = adminSuspendSchema.safeParse({
+      userId: targetUserId,
+      durationDays,
+      reason
+    });
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0625\u064A\u0642\u0627\u0641 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    if (actorId === parsed.data.userId && parsed.data.durationDays !== null) {
+      throw new Error("\u0644\u0627 \u064A\u0645\u0643\u0646\u0643 \u062D\u0638\u0631 \u0623\u0648 \u0625\u064A\u0642\u0627\u0641 \u062D\u0633\u0627\u0628\u0643 \u0627\u0644\u062D\u0627\u0644\u064A.");
+    }
+    const suspendedUntil = parsed.data.durationDays !== null ? new Date(Date.now() + parsed.data.durationDays * 864e5).toISOString() : null;
+    const updated = await this.repo.suspendUser(parsed.data.userId, suspendedUntil);
+    await this.auditLogger?.recordEvent({
+      actorId,
+      action: suspendedUntil ? "admin.user.suspend" : "admin.user.unsuspend",
+      targetType: "profile",
+      targetId: parsed.data.userId,
+      ipHash: meta?.ipHash,
+      userAgent: meta?.userAgent,
+      metadata: {
+        durationDays: parsed.data.durationDays,
+        reason: parsed.data.reason ?? null
+      }
+    });
+    return updated;
+  }
+  async listReports(filter) {
+    return this.repo.listReports(filter);
+  }
+  async submitReport(reporterId, payload, meta) {
+    const parsed = reportCreateSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0628\u0644\u0627\u063A \u063A\u064A\u0631 \u0645\u0643\u062A\u0645\u0644\u0629");
+    }
+    const created = await this.repo.createReport(reporterId, parsed.data);
+    await this.auditLogger?.recordEvent({
+      actorId: reporterId,
+      action: "report.create",
+      targetType: parsed.data.targetType,
+      targetId: parsed.data.targetId,
+      ipHash: meta?.ipHash,
+      userAgent: meta?.userAgent,
+      metadata: { reason: parsed.data.reason }
+    });
+    return created;
+  }
+  async resolveReport(actorId, payload, meta) {
+    const parsed = reportResolutionSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0645\u0639\u0627\u0644\u062C\u0629 \u0627\u0644\u0628\u0644\u0627\u063A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    const resolved = await this.repo.resolveReport(actorId, parsed.data);
+    await this.auditLogger?.recordEvent({
+      actorId,
+      action: "report.resolve",
+      targetType: "content_report",
+      targetId: parsed.data.reportId,
+      ipHash: meta?.ipHash,
+      userAgent: meta?.userAgent,
+      metadata: { status: parsed.data.status }
+    });
+    return resolved;
+  }
+  async listCuratedContent(includeDrafts = true) {
+    return this.repo.listCuratedContent(includeDrafts);
+  }
+  async upsertCuratedContent(actorId, payload, meta) {
+    const parsed = curatedContentSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message ?? "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0646\u0633\u0642 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629");
+    }
+    const saved = await this.repo.upsertCuratedContent(actorId, parsed.data);
+    await this.auditLogger?.recordEvent({
+      actorId,
+      action: "content.upsert",
+      targetType: "curated_content",
+      targetId: saved.id,
+      ipHash: meta?.ipHash,
+      userAgent: meta?.userAgent,
+      metadata: { kind: saved.kind, status: saved.status }
+    });
+    return saved;
+  }
+  async deleteCuratedContent(actorId, contentId, meta) {
+    if (!contentId.trim()) {
+      throw new Error("\u0645\u0639\u0631\u0641 \u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0645\u0637\u0644\u0648\u0628");
+    }
+    await this.repo.deleteCuratedContent(contentId.trim());
+    await this.auditLogger?.recordEvent({
+      actorId,
+      action: "content.delete",
+      targetType: "curated_content",
+      targetId: contentId.trim(),
+      ipHash: meta?.ipHash,
+      userAgent: meta?.userAgent
+    });
+  }
+  async listAuditLogs(limit = 50) {
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    return this.repo.listAuditLogs(safeLimit);
+  }
+};
+
+// src/layers/07-application/forumUseCases.ts
+var ForumUseCases = class {
+  constructor(deps) {
+    this.postRepository = deps.postRepository;
+    this.commentRepository = deps.commentRepository;
+    this.reactionRepository = deps.reactionRepository;
+  }
+  async listPosts(query = {}, accessToken) {
+    return this.postRepository.listPosts(query, accessToken);
+  }
+  async searchPosts(query, limit = 6, accessToken) {
+    const cleaned = query.trim();
+    if (!cleaned) return [];
+    if (this.postRepository.searchPosts) {
+      return this.postRepository.searchPosts(cleaned, limit, accessToken);
+    }
+    const res = await this.postRepository.listPosts(
+      { search: cleaned, limit, offset: 0 },
+      accessToken
+    );
+    return res.items;
+  }
+  async getPostById(id, accessToken) {
+    return this.postRepository.getPostById(id, accessToken);
+  }
+  async createPost(payload, accessToken) {
+    return this.postRepository.createPost(payload, accessToken);
+  }
+  async updatePost(id, payload, accessToken) {
+    return this.postRepository.updatePost(id, payload, accessToken);
+  }
+  async deletePost(id, accessToken) {
+    return this.postRepository.deletePost(id, accessToken);
+  }
+  async listComments(postId, accessToken) {
+    return this.commentRepository.listCommentsByPostId(postId, accessToken);
+  }
+  async createComment(postId, payload, accessToken) {
+    return this.commentRepository.createComment(postId, payload, accessToken);
+  }
+  async deleteComment(commentId, accessToken) {
+    return this.commentRepository.deleteComment(commentId, accessToken);
+  }
+  async addReaction(payload, accessToken) {
+    return this.reactionRepository.addReaction(payload, accessToken);
+  }
+  async removeReaction(payload, accessToken) {
+    return this.reactionRepository.removeReaction(payload, accessToken);
+  }
+};
+
 // src/layers/01-device-platform/platformBridge.ts
 var safeStorage = {
   getItem(key) {
@@ -5245,7 +5417,7 @@ var MemoryRateLimiter = class {
     return { allowed: true, retryAfterSec: 0 };
   }
 };
-function createApiApp(customContainer) {
+function createApiApp(customContainer, options) {
   const container = customContainer ?? createServerContainer();
   const app2 = express();
   const rateLimiter = new MemoryRateLimiter();
@@ -5254,6 +5426,122 @@ function createApiApp(customContainer) {
     authUseCases: container.authUseCases,
     adminRepository: container.adminRepository
   });
+  let cachedWritabilityProbe = null;
+  async function probeDatabaseWritability(forceFresh) {
+    if (!forceFresh && cachedWritabilityProbe && cachedWritabilityProbe.expiresAt > Date.now()) {
+      return cachedWritabilityProbe.result;
+    }
+    if (options?.probeDbWritability) {
+      const customResult = await options.probeDbWritability();
+      cachedWritabilityProbe = {
+        expiresAt: Date.now() + 15e3,
+        result: customResult
+      };
+      return customResult;
+    }
+    const creds = resolveSupabaseServerCredentials();
+    if (container.mode !== "production" || !creds.url || !creds.anonKey) {
+      const demoResult = {
+        dbWritable: true,
+        readOnlyMode: false
+      };
+      cachedWritabilityProbe = {
+        expiresAt: Date.now() + 15e3,
+        result: demoResult
+      };
+      return demoResult;
+    }
+    const rawServiceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY)?.trim();
+    const keyType = detectSupabaseKeyType(rawServiceRoleKey, creds.anonKey);
+    const hasValidServiceRole = keyType === "secret" || keyType === "jwt";
+    const probeApiKey = hasValidServiceRole ? rawServiceRoleKey : creds.anonKey;
+    let result;
+    try {
+      const probeClient = createClient10(creds.url, probeApiKey, {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false
+        }
+      });
+      const { data: rpcData, error: rpcError } = await probeClient.rpc("check_db_writable");
+      if (!rpcError && rpcData && typeof rpcData === "object") {
+        const payload = rpcData;
+        if (payload.writable === true) {
+          result = { dbWritable: true, readOnlyMode: false };
+        } else if (payload.writable === false) {
+          const isReadOnly = payload.read_only === true || payload.code === "25006";
+          result = {
+            dbWritable: false,
+            readOnlyMode: isReadOnly,
+            dbCheckReason: isReadOnly ? "25006_read_only_sql_transaction" : "write_probe_failed"
+          };
+        } else {
+          result = { dbWritable: "unknown", readOnlyMode: false, dbCheckReason: "unexpected_rpc_payload" };
+        }
+      } else if (!rpcError && typeof rpcData === "boolean") {
+        result = rpcData ? { dbWritable: true, readOnlyMode: false } : {
+          dbWritable: false,
+          readOnlyMode: true,
+          dbCheckReason: "25006_read_only_sql_transaction"
+        };
+      } else if (rpcError && isReadOnlyDatabaseError(rpcError)) {
+        result = {
+          dbWritable: false,
+          readOnlyMode: true,
+          dbCheckReason: "25006_read_only_sql_transaction"
+        };
+      } else if (hasValidServiceRole) {
+        const { data: probeRow, error: insertErr } = await probeClient.from("audit_log").insert({
+          action: "health.write_probe",
+          target_type: "system",
+          metadata: { probe: true }
+        }).select("id").maybeSingle();
+        if (isReadOnlyDatabaseError(insertErr)) {
+          result = {
+            dbWritable: false,
+            readOnlyMode: true,
+            dbCheckReason: "25006_read_only_sql_transaction"
+          };
+        } else if (!insertErr) {
+          if (probeRow && typeof probeRow.id === "string") {
+            await probeClient.from("audit_log").delete().eq("id", probeRow.id);
+          }
+          result = { dbWritable: true, readOnlyMode: false };
+        } else {
+          result = {
+            dbWritable: "unknown",
+            readOnlyMode: false,
+            dbCheckReason: "write_probe_blocked"
+          };
+        }
+      } else {
+        result = {
+          dbWritable: "unknown",
+          readOnlyMode: false,
+          dbCheckReason: "service_role_or_rpc_missing"
+        };
+      }
+    } catch (probeErr) {
+      if (isReadOnlyDatabaseError(probeErr)) {
+        result = {
+          dbWritable: false,
+          readOnlyMode: true,
+          dbCheckReason: "25006_read_only_sql_transaction"
+        };
+      } else {
+        result = {
+          dbWritable: "unknown",
+          readOnlyMode: false,
+          dbCheckReason: "probe_failed"
+        };
+      }
+    }
+    cachedWritabilityProbe = {
+      expiresAt: Date.now() + 15e3,
+      result
+    };
+    return result;
+  }
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: MAX_AVATAR_BYTES }
@@ -5337,16 +5625,22 @@ function createApiApp(customContainer) {
     }
     return true;
   }
-  app2.get("/api/health", (_req, res) => {
+  app2.get("/api/health", async (req, res) => {
     const creds = resolveSupabaseServerCredentials();
-    const hasServiceRole = Boolean(
-      creds.serviceRoleKey && creds.serviceRoleKey !== creds.anonKey && !creds.serviceRoleKey.startsWith("sb_publishable_")
-    );
+    const rawServiceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY)?.trim();
+    const serviceRoleKeyType = detectSupabaseKeyType(rawServiceRoleKey, creds.anonKey);
+    const hasServiceRole = serviceRoleKeyType === "secret" || serviceRoleKeyType === "jwt";
+    const forceFresh = req.query.fresh === "1";
+    const probe = await probeDatabaseWritability(forceFresh);
     res.json({
       ok: true,
       mode: container.mode,
       supabaseConfigured: Boolean(creds.url && creds.anonKey),
       hasServiceRole,
+      serviceRoleKeyType,
+      dbWritable: probe.dbWritable,
+      readOnlyMode: probe.readOnlyMode,
+      ...probe.dbCheckReason ? { dbCheckReason: probe.dbCheckReason } : {},
       nodeEnv: process.env.NODE_ENV,
       serverTime: (/* @__PURE__ */ new Date()).toISOString()
     });
@@ -5386,7 +5680,7 @@ function createApiApp(customContainer) {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u0625\u062A\u0645\u0627\u0645 \u0627\u0644\u062A\u0633\u062C\u064A\u0644";
-      const status = message.includes("\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644") ? 409 : message.includes("\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F") ? 429 : 400;
+      const status = message === READ_ONLY_DB_USER_MESSAGE ? 503 : message.includes("\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644") ? 409 : message.includes("\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F") ? 429 : 400;
       res.status(status).json({ ok: false, error: message });
     }
   });
@@ -5460,9 +5754,11 @@ function createApiApp(customContainer) {
         data: { user: { ...result.user, role, isAdmin: role === "admin" || result.user.isAdmin } }
       });
     } catch (err) {
-      res.status(401).json({
+      const message = err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u062A\u0641\u0639\u064A\u0644 \u0627\u0644\u062C\u0644\u0633\u0629";
+      const status = message === READ_ONLY_DB_USER_MESSAGE ? 503 : 401;
+      res.status(status).json({
         ok: false,
-        error: err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u062A\u0641\u0639\u064A\u0644 \u0627\u0644\u062C\u0644\u0633\u0629"
+        error: message
       });
     }
   });
@@ -5492,7 +5788,11 @@ function createApiApp(customContainer) {
         ok: true,
         data: { user: { ...user, role, isAdmin: role === "admin" || user.isAdmin } }
       });
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === READ_ONLY_DB_USER_MESSAGE) {
+        res.status(503).json({ ok: false, error: READ_ONLY_DB_USER_MESSAGE });
+        return;
+      }
       res.status(401).json({ ok: false, error: "\u062A\u0639\u0630\u0631 \u0625\u0643\u0645\u0627\u0644 \u062A\u0633\u0644\u064A\u0645 \u0627\u0644\u062C\u0644\u0633\u0629" });
     }
   });
@@ -5520,7 +5820,12 @@ function createApiApp(customContainer) {
         data: { user: { ...session.user, role, isAdmin: role === "admin" || session.user.isAdmin } }
       });
     } catch (err) {
-      const message = err instanceof Error && err.message.includes("\u062A\u0623\u0643\u064A\u062F \u0628\u0631\u064A\u062F\u0643 \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A") ? err.message : "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062F\u062E\u0648\u0644 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629";
+      if (err instanceof Error && err.message === READ_ONLY_DB_USER_MESSAGE) {
+        res.status(503).json({ ok: false, error: READ_ONLY_DB_USER_MESSAGE });
+        return;
+      }
+      const rawMsg = err instanceof Error ? err.message : "";
+      const message = rawMsg.includes("\u062A\u0623\u0643\u064A\u062F \u0628\u0631\u064A\u062F\u0643 \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A") || rawMsg.includes("\u0627\u0644\u062D\u0633\u0627\u0628 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F") || rawMsg.includes("\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062F\u062E\u0648\u0644 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629") ? rawMsg : "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062F\u062E\u0648\u0644 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629";
       res.status(401).json({ ok: false, error: message });
     }
   });
@@ -5834,14 +6139,20 @@ function createApiApp(customContainer) {
       res.status(401).json({ ok: false, error: "\u063A\u064A\u0631 \u0645\u0635\u0631\u062D" });
       return;
     }
-    await container.authUseCases.softDeleteAccount(accessToken);
-    await container.auditLogger.recordEvent({
-      actorId: user.id,
-      action: "auth.account_soft_delete",
-      ipHash: hashIp(req.ip)
-    });
-    clearSessionCookies(req, res);
-    res.json({ ok: true, data: { deleted: true } });
+    try {
+      await container.authUseCases.softDeleteAccount(accessToken);
+      await container.auditLogger.recordEvent({
+        actorId: user.id,
+        action: "auth.account_soft_delete",
+        ipHash: hashIp(req.ip)
+      });
+      clearSessionCookies(req, res);
+      res.json({ ok: true, data: { deleted: true } });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u062A\u0639\u0637\u064A\u0644 \u0627\u0644\u062D\u0633\u0627\u0628";
+      const status = message === READ_ONLY_DB_USER_MESSAGE ? 503 : 400;
+      res.status(status).json({ ok: false, error: message });
+    }
   });
   app2.get("/api/profile/id/:userId", async (req, res) => {
     const accessToken = req.cookies?.[SESSION_COOKIE];
@@ -5991,9 +6302,11 @@ function createApiApp(customContainer) {
       );
       res.json({ ok: true, data: updated });
     } catch (err) {
-      res.status(400).json({
+      const message = err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A";
+      const status = message === READ_ONLY_DB_USER_MESSAGE ? 503 : 400;
+      res.status(status).json({
         ok: false,
-        error: err instanceof Error ? err.message : "\u062A\u0639\u0630\u0631 \u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0634\u062E\u0635\u064A"
+        error: message
       });
     }
   });
@@ -6040,7 +6353,11 @@ function createApiApp(customContainer) {
           accessToken
         );
         res.json({ ok: true, data: uploaded });
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.message === READ_ONLY_DB_USER_MESSAGE) {
+          res.status(503).json({ ok: false, error: READ_ONLY_DB_USER_MESSAGE });
+          return;
+        }
         res.status(400).json({ ok: false, error: "\u062A\u0639\u0630\u0631 \u0645\u0639\u0627\u0644\u062C\u0629 \u0645\u0644\u0641 \u0627\u0644\u0635\u0648\u0631\u0629 \u0627\u0644\u0645\u0631\u0641\u0648\u0639" });
       }
     });

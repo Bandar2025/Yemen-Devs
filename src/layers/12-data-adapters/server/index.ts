@@ -11,3 +11,4 @@ export * from './SupabasePostRepository';
 export * from './SupabaseCommentRepository';
 export * from './SupabaseReactionRepository';
 export * from './InMemoryDemoForumRepository';
+export * from './supabaseErrors';

@@ -11,6 +11,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import multer from 'multer';
 import sharp from 'sharp';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { createClient } from '@supabase/supabase-js';
 import {
   adminSuspendSchema,
   aiMentorQuerySchema,
@@ -47,6 +48,11 @@ import {
 import type { ReportStatus, UserRole } from './layers/08-domain';
 import type { OAuthPkceStorage } from './layers/11-repository-contracts';
 import { createAdminMiddlewares, type AdminRequest } from './middleware/adminAuth';
+import {
+  detectSupabaseKeyType,
+  isReadOnlyDatabaseError,
+  READ_ONLY_DB_USER_MESSAGE,
+} from './layers/12-data-adapters/server';
 import {
   createServerContainer,
   resolveSupabaseServerCredentials,
@@ -424,7 +430,20 @@ class MemoryRateLimiter {
   }
 }
 
-export function createApiApp(customContainer?: ServerContainer): express.Express {
+export interface DbWritabilityProbeResult {
+  readonly dbWritable: boolean | 'unknown';
+  readonly readOnlyMode: boolean;
+  readonly dbCheckReason?: string;
+}
+
+export interface ApiAppOptions {
+  readonly probeDbWritability?: () => Promise<DbWritabilityProbeResult>;
+}
+
+export function createApiApp(
+  customContainer?: ServerContainer,
+  options?: ApiAppOptions,
+): express.Express {
   const container = customContainer ?? createServerContainer();
   const app = express();
   const rateLimiter = new MemoryRateLimiter();
@@ -433,6 +452,147 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
     authUseCases: container.authUseCases,
     adminRepository: container.adminRepository,
   });
+
+  let cachedWritabilityProbe: { expiresAt: number; result: DbWritabilityProbeResult } | null = null;
+
+  async function probeDatabaseWritability(forceFresh: boolean): Promise<DbWritabilityProbeResult> {
+    if (!forceFresh && cachedWritabilityProbe && cachedWritabilityProbe.expiresAt > Date.now()) {
+      return cachedWritabilityProbe.result;
+    }
+
+    if (options?.probeDbWritability) {
+      const customResult = await options.probeDbWritability();
+      cachedWritabilityProbe = {
+        expiresAt: Date.now() + 15_000,
+        result: customResult,
+      };
+      return customResult;
+    }
+
+    const creds = resolveSupabaseServerCredentials();
+    if (container.mode !== 'production' || !creds.url || !creds.anonKey) {
+      const demoResult: DbWritabilityProbeResult = {
+        dbWritable: true,
+        readOnlyMode: false,
+      };
+      cachedWritabilityProbe = {
+        expiresAt: Date.now() + 15_000,
+        result: demoResult,
+      };
+      return demoResult;
+    }
+
+    const rawServiceRoleKey = (
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY
+    )?.trim();
+    const keyType = detectSupabaseKeyType(rawServiceRoleKey, creds.anonKey);
+    const hasValidServiceRole = keyType === 'secret' || keyType === 'jwt';
+    const probeApiKey = hasValidServiceRole ? rawServiceRoleKey! : creds.anonKey;
+
+    let result: DbWritabilityProbeResult;
+    try {
+      const probeClient = createClient(creds.url, probeApiKey, {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
+      });
+
+      const { data: rpcData, error: rpcError } = await probeClient.rpc('check_db_writable');
+
+      if (!rpcError && rpcData && typeof rpcData === 'object') {
+        const payload = rpcData as {
+          writable?: unknown;
+          read_only?: unknown;
+          code?: unknown;
+        };
+        if (payload.writable === true) {
+          result = { dbWritable: true, readOnlyMode: false };
+        } else if (payload.writable === false) {
+          const isReadOnly = payload.read_only === true || payload.code === '25006';
+          result = {
+            dbWritable: false,
+            readOnlyMode: isReadOnly,
+            dbCheckReason: isReadOnly ? '25006_read_only_sql_transaction' : 'write_probe_failed',
+          };
+        } else {
+          result = { dbWritable: 'unknown', readOnlyMode: false, dbCheckReason: 'unexpected_rpc_payload' };
+        }
+      } else if (!rpcError && typeof rpcData === 'boolean') {
+        result = rpcData
+          ? { dbWritable: true, readOnlyMode: false }
+          : {
+              dbWritable: false,
+              readOnlyMode: true,
+              dbCheckReason: '25006_read_only_sql_transaction',
+            };
+      } else if (rpcError && isReadOnlyDatabaseError(rpcError)) {
+        result = {
+          dbWritable: false,
+          readOnlyMode: true,
+          dbCheckReason: '25006_read_only_sql_transaction',
+        };
+      } else if (hasValidServiceRole) {
+        const { data: probeRow, error: insertErr } = await probeClient
+          .from('audit_log')
+          .insert({
+            action: 'health.write_probe',
+            target_type: 'system',
+            metadata: { probe: true },
+          })
+          .select('id')
+          .maybeSingle();
+
+        if (isReadOnlyDatabaseError(insertErr)) {
+          result = {
+            dbWritable: false,
+            readOnlyMode: true,
+            dbCheckReason: '25006_read_only_sql_transaction',
+          };
+        } else if (!insertErr) {
+          if (probeRow && typeof (probeRow as { id?: unknown }).id === 'string') {
+            await probeClient
+              .from('audit_log')
+              .delete()
+              .eq('id', (probeRow as { id: string }).id);
+          }
+          result = { dbWritable: true, readOnlyMode: false };
+        } else {
+          result = {
+            dbWritable: 'unknown',
+            readOnlyMode: false,
+            dbCheckReason: 'write_probe_blocked',
+          };
+        }
+      } else {
+        result = {
+          dbWritable: 'unknown',
+          readOnlyMode: false,
+          dbCheckReason: 'service_role_or_rpc_missing',
+        };
+      }
+    } catch (probeErr) {
+      if (isReadOnlyDatabaseError(probeErr)) {
+        result = {
+          dbWritable: false,
+          readOnlyMode: true,
+          dbCheckReason: '25006_read_only_sql_transaction',
+        };
+      } else {
+        result = {
+          dbWritable: 'unknown',
+          readOnlyMode: false,
+          dbCheckReason: 'probe_failed',
+        };
+      }
+    }
+
+    cachedWritabilityProbe = {
+      expiresAt: Date.now() + 15_000,
+      result,
+    };
+    return result;
+  }
 
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -553,18 +713,25 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
   }
 
   // ── Health check ──
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', async (req, res) => {
     const creds = resolveSupabaseServerCredentials();
-    const hasServiceRole = Boolean(
-      creds.serviceRoleKey &&
-        creds.serviceRoleKey !== creds.anonKey &&
-        !creds.serviceRoleKey.startsWith('sb_publishable_'),
-    );
+    const rawServiceRoleKey = (
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY
+    )?.trim();
+    const serviceRoleKeyType = detectSupabaseKeyType(rawServiceRoleKey, creds.anonKey);
+    const hasServiceRole = serviceRoleKeyType === 'secret' || serviceRoleKeyType === 'jwt';
+    const forceFresh = req.query.fresh === '1';
+    const probe = await probeDatabaseWritability(forceFresh);
+
     res.json({
       ok: true,
       mode: container.mode,
       supabaseConfigured: Boolean(creds.url && creds.anonKey),
       hasServiceRole,
+      serviceRoleKeyType,
+      dbWritable: probe.dbWritable,
+      readOnlyMode: probe.readOnlyMode,
+      ...(probe.dbCheckReason ? { dbCheckReason: probe.dbCheckReason } : {}),
       nodeEnv: process.env.NODE_ENV,
       serverTime: new Date().toISOString(),
     });
@@ -609,11 +776,14 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'تعذر إتمام التسجيل';
-      const status = message.includes('مستخدم بالفعل')
-        ? 409
-        : message.includes('تجاوز الحد')
-          ? 429
-          : 400;
+      const status =
+        message === READ_ONLY_DB_USER_MESSAGE
+          ? 503
+          : message.includes('مستخدم بالفعل')
+            ? 409
+            : message.includes('تجاوز الحد')
+              ? 429
+              : 400;
       res.status(status).json({ ok: false, error: message });
     }
   });
@@ -695,9 +865,11 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         data: { user: { ...result.user, role, isAdmin: role === 'admin' || result.user.isAdmin } },
       });
     } catch (err) {
-      res.status(401).json({
+      const message = err instanceof Error ? err.message : 'تعذر تفعيل الجلسة';
+      const status = message === READ_ONLY_DB_USER_MESSAGE ? 503 : 401;
+      res.status(status).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'تعذر تفعيل الجلسة',
+        error: message,
       });
     }
   });
@@ -732,7 +904,11 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         ok: true,
         data: { user: { ...user, role, isAdmin: role === 'admin' || user.isAdmin } },
       });
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === READ_ONLY_DB_USER_MESSAGE) {
+        res.status(503).json({ ok: false, error: READ_ONLY_DB_USER_MESSAGE });
+        return;
+      }
       res.status(401).json({ ok: false, error: 'تعذر إكمال تسليم الجلسة' });
     }
   });
@@ -764,9 +940,16 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         data: { user: { ...session.user, role, isAdmin: role === 'admin' || session.user.isAdmin } },
       });
     } catch (err) {
+      if (err instanceof Error && err.message === READ_ONLY_DB_USER_MESSAGE) {
+        res.status(503).json({ ok: false, error: READ_ONLY_DB_USER_MESSAGE });
+        return;
+      }
+      const rawMsg = err instanceof Error ? err.message : '';
       const message =
-        err instanceof Error && err.message.includes('تأكيد بريدك الإلكتروني')
-          ? err.message
+        rawMsg.includes('تأكيد بريدك الإلكتروني') ||
+        rawMsg.includes('الحساب غير موجود') ||
+        rawMsg.includes('بيانات الدخول غير صحيحة')
+          ? rawMsg
           : 'بيانات الدخول غير صحيحة';
       res.status(401).json({ ok: false, error: message });
     }
@@ -1128,14 +1311,20 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
       res.status(401).json({ ok: false, error: 'غير مصرح' });
       return;
     }
-    await container.authUseCases.softDeleteAccount(accessToken);
-    await container.auditLogger.recordEvent({
-      actorId: user.id,
-      action: 'auth.account_soft_delete',
-      ipHash: hashIp(req.ip),
-    });
-    clearSessionCookies(req, res);
-    res.json({ ok: true, data: { deleted: true } });
+    try {
+      await container.authUseCases.softDeleteAccount(accessToken);
+      await container.auditLogger.recordEvent({
+        actorId: user.id,
+        action: 'auth.account_soft_delete',
+        ipHash: hashIp(req.ip),
+      });
+      clearSessionCookies(req, res);
+      res.json({ ok: true, data: { deleted: true } });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'تعذر تعطيل الحساب';
+      const status = message === READ_ONLY_DB_USER_MESSAGE ? 503 : 400;
+      res.status(status).json({ ok: false, error: message });
+    }
   });
 
   // ── Profile endpoints ──
@@ -1299,9 +1488,11 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
       );
       res.json({ ok: true, data: updated });
     } catch (err) {
-      res.status(400).json({
+      const message = err instanceof Error ? err.message : 'تعذر تحديث الملف الشخصي';
+      const status = message === READ_ONLY_DB_USER_MESSAGE ? 503 : 400;
+      res.status(status).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'تعذر تحديث الملف الشخصي',
+        error: message,
       });
     }
   });
@@ -1360,7 +1551,11 @@ export function createApiApp(customContainer?: ServerContainer): express.Express
         );
 
         res.json({ ok: true, data: uploaded });
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.message === READ_ONLY_DB_USER_MESSAGE) {
+          res.status(503).json({ ok: false, error: READ_ONLY_DB_USER_MESSAGE });
+          return;
+        }
         res.status(400).json({ ok: false, error: 'تعذر معالجة ملف الصورة المرفوع' });
       }
     });
