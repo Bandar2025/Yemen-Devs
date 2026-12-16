@@ -144,6 +144,7 @@ interface CommunityContextValue {
   readonly commentsLoadingPostId: string | null;
   readonly getCommentsForPost: (postId: string) => readonly CommentItem[];
   readonly extraCommentsCountByPost: ReadonlyMap<string, number>;
+  readonly loadPostById: (postId: string) => Promise<CommunityPost | null>;
   readonly inspectMemberProfile: (memberId: string, navigate: (id: RouteId) => void) => void;
   readonly searchCommunityServer: (
     query: string,
@@ -161,6 +162,7 @@ function toMemberSummaryProfile(author: PostAuthorSummary): MemberProfile {
     handle: author.username,
     nameAr: author.displayName,
     nameEn: author.displayName,
+    avatarUrl: author.avatarUrl ?? null,
     roleTitleAr: author.roleTitleAr,
     roleTitleEn: author.roleTitleEn,
     cityAr: 'اليمن',
@@ -183,6 +185,7 @@ function toSearchedMemberProfile(profile: UserProfile): MemberProfile {
     handle: profile.username,
     nameAr: profile.displayName,
     nameEn: profile.displayName,
+    avatarUrl: profile.avatarUrl ?? null,
     roleTitleAr:
       profile.role === 'admin'
         ? 'مدير المنصة'
@@ -256,6 +259,7 @@ export const CommunityProvider: React.FC<{
   const [forumAuthorsById, setForumAuthorsById] = useState<ReadonlyMap<string, MemberProfile>>(
     () => new Map(),
   );
+  const [publicProfiles, setPublicProfiles] = useState<readonly MemberProfile[]>([]);
 
   const [developerNotes, setDeveloperNotes] = useState<readonly DeveloperNote[]>(() => {
     const raw = safeStorage.getItem('ydc_dev_notes_v1');
@@ -427,6 +431,34 @@ export const CommunityProvider: React.FC<{
     };
   }, [forumUseCases, isAuthenticated, mergeForumAuthors]);
 
+  useEffect(() => {
+    if (!profileUseCases?.listPublicProfiles) return;
+    let cancelled = false;
+    profileUseCases
+      .listPublicProfiles(20, 0)
+      .then((profiles) => {
+        if (cancelled || profiles.length === 0) return;
+        const mapped = profiles.map(toSearchedMemberProfile);
+        setPublicProfiles(mapped);
+        setForumAuthorsById((prev) => {
+          const next = new Map(prev);
+          for (const member of mapped) {
+            const existing = next.get(member.id);
+            if (!existing || (!existing.avatarUrl && member.avatarUrl)) {
+              next.set(member.id, existing ? { ...existing, ...member, roleTitleAr: existing.roleTitleAr || member.roleTitleAr, roleTitleEn: existing.roleTitleEn || member.roleTitleEn } : member);
+            }
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        // Fallback gracefully to bundled demo members
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profileUseCases]);
+
   const loadMorePosts = useCallback(async () => {
     if (!forumUseCases || forumLoadingMore || !forumHasMore) return;
     setForumLoadingMore(true);
@@ -549,6 +581,33 @@ export const CommunityProvider: React.FC<{
     }
     return [...localPosts, ...initialSnapshot.posts];
   }, [forumPosts, localPosts, initialSnapshot.posts]);
+
+  const loadPostById = useCallback(
+    async (postId: string): Promise<CommunityPost | null> => {
+      const existing = posts.find((p) => p.id === postId);
+      if (existing && (existing.origin !== 'demo-seed' || !forumUseCases)) {
+        return existing;
+      }
+      if (forumUseCases) {
+        try {
+          const fetched = await forumUseCases.getPostById(postId);
+          if (fetched) {
+            mergeForumAuthors([fetched.author]);
+            const normalized = normalizeServerPost(fetched);
+            setForumPosts((prev) => {
+              if (prev.some((p) => p.id === normalized.id)) return prev;
+              return [...prev, normalized];
+            });
+            return normalized;
+          }
+        } catch {
+          // Fall back to snapshot if server fetch fails
+        }
+      }
+      return existing ?? null;
+    },
+    [posts, forumUseCases, mergeForumAuthors],
+  );
 
   const toggleBookmark = useCallback(
     (itemId: string) => {
@@ -786,15 +845,33 @@ export const CommunityProvider: React.FC<{
     [forumUseCases, isAuthenticated, direction, submitLocalComment, mergeForumAuthors, showDemoToast],
   );
 
+  const members = useMemo(() => {
+    if (publicProfiles.length === 0) {
+      return initialSnapshot.members;
+    }
+    const seenIds = new Set(publicProfiles.map((m) => m.id));
+    const seenHandles = new Set(publicProfiles.map((m) => m.handle.toLowerCase()));
+    const fallback = initialSnapshot.members.filter(
+      (m) => !seenIds.has(m.id) && !seenHandles.has(m.handle.toLowerCase()),
+    );
+    return [...publicProfiles, ...fallback];
+  }, [publicProfiles, initialSnapshot.members]);
+
   const membersById = useMemo(() => {
     const base = new Map(useCases.getMembersMap());
+    for (const member of publicProfiles) {
+      base.set(member.id, member);
+    }
     for (const [id, profile] of forumAuthorsById.entries()) {
-      if (!base.has(id)) {
+      const existing = base.get(id);
+      if (!existing) {
         base.set(id, profile);
+      } else if (!existing.avatarUrl && profile.avatarUrl) {
+        base.set(id, { ...existing, avatarUrl: profile.avatarUrl });
       }
     }
     return base;
-  }, [useCases, forumAuthorsById]);
+  }, [useCases, publicProfiles, forumAuthorsById]);
 
   const getCommentsForPost = useCallback(
     (postId: string): readonly CommentItem[] => {
@@ -1059,7 +1136,7 @@ export const CommunityProvider: React.FC<{
       globalSearch,
       setGlobalSearch,
       posts,
-      members: initialSnapshot.members,
+      members,
       membersById,
       projects,
       tools: initialSnapshot.tools,
@@ -1123,6 +1200,7 @@ export const CommunityProvider: React.FC<{
       commentsLoadingPostId,
       getCommentsForPost,
       extraCommentsCountByPost,
+      loadPostById,
       inspectMemberProfile,
       searchCommunityServer,
     }),
@@ -1135,7 +1213,7 @@ export const CommunityProvider: React.FC<{
       toggleDirection,
       globalSearch,
       posts,
-      initialSnapshot.members,
+      members,
       membersById,
       projects,
       initialSnapshot.tools,
@@ -1196,6 +1274,7 @@ export const CommunityProvider: React.FC<{
       commentsLoadingPostId,
       getCommentsForPost,
       extraCommentsCountByPost,
+      loadPostById,
       inspectMemberProfile,
       searchCommunityServer,
     ],

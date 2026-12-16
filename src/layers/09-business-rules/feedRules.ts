@@ -50,6 +50,19 @@ export function sortAndFilterFeedPosts(params: {
       if (!author?.isFollowedByPreview && post.origin !== 'local-session') {
         return false;
       }
+    } else if (params.tab === 'questions') {
+      if (post.kind !== 'question') {
+        return false;
+      }
+    } else if (params.tab === 'projects') {
+      const isProjectPost =
+        post.tags.some((t) => /^(project|projects|open-source|github|مشاريع|مشروع)$/i.test(t.trim())) ||
+        /مشروع|مشاريع|project|open\s?source|github/i.test(
+          `${post.title} ${post.categoryAr} ${post.categoryEn}`,
+        );
+      if (!isProjectPost) {
+        return false;
+      }
     }
 
     if (!normalizedQuery) {

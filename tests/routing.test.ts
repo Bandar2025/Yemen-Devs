@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { APP_ROUTES, getRouteById, matchRouteByPath } from '../src/layers/05-routing/routes';
+import {
+  APP_ROUTES,
+  getRouteById,
+  matchRouteByPath,
+  matchStandalonePath,
+} from '../src/layers/05-routing/routes';
 
 test('Routing manifest defines all 13 unique platform routes with Arabic and English labels', () => {
   assert.equal(APP_ROUTES.length, 13);
@@ -33,4 +38,11 @@ test('getRouteById returns requested route metadata', () => {
   const tools = getRouteById('tools');
   assert.equal(tools.path, '/tools');
   assert.equal(tools.labelAr, 'مكتبة الأدوات');
+});
+
+test('matchStandalonePath resolves public /posts/:id routes cleanly', () => {
+  const matched = matchStandalonePath('/posts/30000000-0000-4000-8000-000000000001');
+  assert.ok(matched);
+  assert.equal(matched.id, 'post-detail');
+  assert.equal(matched.params?.postId, '30000000-0000-4000-8000-000000000001');
 });

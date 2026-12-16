@@ -9,7 +9,7 @@ import {
   createStacksUseCases,
   getAppMode,
 } from './compositionRoot';
-import { AppShell, HomeFeedPage, LaunchScreen } from './layers/02-presentation';
+import { AppShell, HomeFeedPage, LaunchScreen, useDocumentSeo } from './layers/02-presentation';
 import { SkeletonBlock } from './layers/03-design-system';
 import {
   AuthProvider,
@@ -128,6 +128,11 @@ const AuthCallbackPage = lazy(() =>
     default: m.AuthCallbackPage,
   })),
 );
+const PostDetailPage = lazy(() =>
+  import('./layers/02-presentation/pages/PostDetailPage').then((m) => ({
+    default: m.PostDetailPage,
+  })),
+);
 
 // Phase D1 lazy-loaded Admin Console pages (default exports)
 const AdminDashboardPage = lazy(
@@ -238,6 +243,18 @@ const AppContent: React.FC<{
     return null;
   }, [standaloneRoute]);
 
+  const activeSeoRoute = effectiveStandaloneRoute ?? currentRoute;
+  useDocumentSeo({
+    title:
+      activeSeoRoute.id === 'home'
+        ? 'Yemen Devs — ملتقى مبرمجي اليمن'
+        : isRtl
+          ? activeSeoRoute.labelAr
+          : activeSeoRoute.labelEn,
+    description: isRtl ? activeSeoRoute.descriptionAr : activeSeoRoute.descriptionEn,
+    path: activeSeoRoute.path,
+  });
+
   const handleFinishLaunch = () => {
     setLaunchOpen(false);
   };
@@ -263,6 +280,14 @@ const AppContent: React.FC<{
         return (
           <PublicProfilePage
             username={route.params.username || ''}
+            onNavigatePath={navigateToPath}
+          />
+        );
+      case 'post-detail':
+        return (
+          <PostDetailPage
+            postId={route.params.postId || ''}
+            onNavigate={navigate}
             onNavigatePath={navigateToPath}
           />
         );

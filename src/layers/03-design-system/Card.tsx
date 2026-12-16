@@ -1,10 +1,12 @@
 import React from 'react';
 import { InfoTooltip } from './InfoTooltip';
+import { usePointerTilt3D } from './tilt3d';
 
 interface CardProps extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> {
   readonly as?: 'article' | 'section' | 'div';
   readonly padded?: boolean;
   readonly interactive?: boolean;
+  readonly enable3D?: boolean;
   readonly variant?: 'default' | 'elevated' | 'flat';
   readonly title?: React.ReactNode;
   readonly description?: string;
@@ -16,6 +18,7 @@ export const Card: React.FC<CardProps> = ({
   as: Component = 'div',
   padded = true,
   interactive = false,
+  enable3D = true,
   variant = 'default',
   title,
   description,
@@ -23,8 +26,12 @@ export const Card: React.FC<CardProps> = ({
   headerAction,
   className = '',
   children,
+  onPointerMove,
+  onPointerLeave,
   ...rest
 }) => {
+  const tiltHandlers = usePointerTilt3D<HTMLElement>(enable3D && variant !== 'flat');
+
   const surfaceClass =
     variant === 'elevated'
       ? 'ydc-elevated-surface'
@@ -36,11 +43,19 @@ export const Card: React.FC<CardProps> = ({
 
   return (
     <Component
-      className={`rounded-2xl ${surfaceClass} text-[var(--ydc-text)] transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-        padded ? 'p-4 sm:p-6' : ''
-      } ${
+      onPointerMove={(e: React.PointerEvent<HTMLElement>) => {
+        tiltHandlers.onPointerMove(e);
+        onPointerMove?.(e);
+      }}
+      onPointerLeave={(e: React.PointerEvent<HTMLElement>) => {
+        tiltHandlers.onPointerLeave(e);
+        onPointerLeave?.(e);
+      }}
+      className={`rounded-2xl ${surfaceClass} ${
+        enable3D && variant !== 'flat' ? 'ydc-3d-card' : ''
+      } text-[var(--ydc-text)] ${padded ? 'p-4 sm:p-5 lg:p-6' : ''} ${
         interactive
-          ? 'will-change-transform hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-hover)] hover:shadow-[var(--ydc-card-hover-shadow)] hover:-translate-y-[3px] active:translate-y-0'
+          ? 'hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-hover)] hover:shadow-[var(--ydc-card-hover-shadow)]'
           : 'hover:shadow-[var(--ydc-card-hover-shadow)]'
       } ${className}`}
       {...rest}
@@ -79,3 +94,4 @@ export const Card: React.FC<CardProps> = ({
     </Component>
   );
 };
+

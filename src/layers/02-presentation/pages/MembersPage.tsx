@@ -9,7 +9,7 @@ import {
   PageHeader,
   SegmentedTabs,
 } from '../../03-design-system';
-import type { MemberAvailability, RouteId } from '../../08-domain';
+import { stripCodeFromMarkdown, type MemberAvailability, type RouteId } from '../../08-domain';
 
 export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void }> = ({
   onNavigate,
@@ -67,7 +67,7 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
           <button
             type="button"
             onClick={() => setCityFilter('all')}
-            className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
+            className={`min-h-[42px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors ${
               cityFilter === 'all'
                 ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent'
                 : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)] hover:text-[var(--ydc-text)]'
@@ -80,7 +80,7 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
               key={cityKey}
               type="button"
               onClick={() => setCityFilter(cityKey)}
-              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
+              className={`min-h-[42px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors ${
                 cityFilter === cityKey
                   ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent'
                   : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)] hover:text-[var(--ydc-text)]'
@@ -120,6 +120,7 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                 <div className="flex items-center gap-3 min-w-0">
                   <AuthorAvatar
                     name={isRtl ? member.nameAr : member.nameEn}
+                    avatarUrl={member.avatarUrl}
                     size="md"
                   />
                   <div className="min-w-0 space-y-0.5">
@@ -133,11 +134,7 @@ export const MembersPage: React.FC<{ readonly onNavigate: (id: RouteId) => void 
                 </div>
 
                 <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7] line-clamp-3">
-                  {isRtl ? member.bioAr : member.bioEn}
-                </p>
-
-                <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
-                  {member.skills.join(' · ')}
+                  {stripCodeFromMarkdown(isRtl ? member.bioAr : member.bioEn)}
                 </p>
               </div>
 

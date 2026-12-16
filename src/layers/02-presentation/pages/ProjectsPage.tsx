@@ -26,7 +26,12 @@ import {
   Textarea,
 } from '../../03-design-system';
 import { useCommunityState } from '../../04-ui-state';
-import type { DeveloperProject, ProjectMaturity, RouteId } from '../../08-domain';
+import {
+  stripCodeFromMarkdown,
+  type DeveloperProject,
+  type ProjectMaturity,
+  type RouteId,
+} from '../../08-domain';
 
 type ProjectScopeFilter = 'all' | 'needs-contributors' | 'saved';
 
@@ -51,7 +56,6 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
 
   const [maturity, setMaturity] = useState<ProjectMaturity | 'all'>('all');
   const [scopeFilter, setScopeFilter] = useState<ProjectScopeFilter>('all');
-  const [stackFilter, setStackFilter] = useState('all');
 
   // Project Detail Modal state
   const [selectedProject, setSelectedProject] = useState<DeveloperProject | null>(null);
@@ -82,16 +86,8 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
     setDraftProjectIdea(null);
   }, [draftProjectIdea, isRtl, setDraftProjectIdea]);
 
-  const availableStacks = useMemo(() => {
-    const set = new Set<string>();
-    for (const p of projects) {
-      for (const s of p.stack) set.add(s);
-    }
-    return ['all', ...Array.from(set)];
-  }, [projects]);
-
   const filteredProjects = useMemo(() => {
-    const base = useCases.filterProjects(projects, maturity, stackFilter, globalSearch);
+    const base = useCases.filterProjects(projects, maturity, 'all', globalSearch);
     if (scopeFilter === 'needs-contributors') {
       return base.filter((p) => p.contributorsNeeded.length > 0);
     }
@@ -99,7 +95,7 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
       return base.filter((p) => bookmarkedIds.has(p.id));
     }
     return base;
-  }, [useCases, projects, maturity, stackFilter, globalSearch, scopeFilter, bookmarkedIds]);
+  }, [useCases, projects, maturity, globalSearch, scopeFilter, bookmarkedIds]);
 
   const maturityLabel = (m: ProjectMaturity) => {
     if (m === 'open-source') return isRtl ? 'مفتوح المصدر' : 'Open Source';
@@ -335,23 +331,6 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
             ]}
           />
         </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
-          {availableStacks.map((stack) => (
-            <button
-              key={stack}
-              type="button"
-              onClick={() => setStackFilter(stack)}
-              className={`min-h-[32px] sm:min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-mono-tabular border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                stackFilter === stack
-                  ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent'
-                  : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)] hover:text-[var(--ydc-text)]'
-              }`}
-            >
-              {stack === 'all' ? (isRtl ? 'كل التقنيات' : 'All Stacks') : stack}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Projects Grid */}
@@ -360,14 +339,13 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
           title={isRtl ? 'لا توجد مشاريع مطابقة' : 'No matching projects'}
           description={
             isRtl
-              ? 'جرّب تغيير فلتر التقنية أو حالة المشروع، أو أضف مشروعًا جديدًا.'
-              : 'Try clearing the stack or maturity filter, or publish a new project.'
+              ? 'جرّب تغيير تصنيف المرحلة أو أضف مشروعًا جديدًا.'
+              : 'Try changing the maturity filter or publish a new project.'
           }
           actionLabel={isRtl ? 'إعادة ضبط الفلاتر' : 'Reset filters'}
           onAction={() => {
             setMaturity('all');
             setScopeFilter('all');
-            setStackFilter('all');
           }}
         />
       ) : (
@@ -402,18 +380,14 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                     <button
                       type="button"
                       onClick={() => setSelectedProject(proj)}
-                      className="text-start text-base sm:text-[17px] font-bold text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200 leading-snug cursor-pointer"
+                      className="text-start text-[1.0625rem] sm:text-lg font-extrabold tracking-tight text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200 leading-snug cursor-pointer"
                     >
-                      {proj.name}
+                      {stripCodeFromMarkdown(proj.name)}
                     </button>
                     <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7] line-clamp-3">
-                      {isRtl ? proj.summaryAr : proj.summaryEn}
+                      {stripCodeFromMarkdown(isRtl ? proj.summaryAr : proj.summaryEn)}
                     </p>
                   </div>
-
-                  <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words" dir="ltr">
-                    {proj.stack.join(' · ')}
-                  </p>
 
                   {proj.contributorsNeeded.length > 0 ? (
                     <div className="pt-3 border-t border-[var(--ydc-border)] text-xs text-[var(--ydc-text-secondary)] flex items-start gap-2">
@@ -444,7 +418,7 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                       onClick={() => toggleBookmark(proj.id)}
                       aria-pressed={saved}
                       aria-label={saved ? (isRtl ? 'إزالة الحفظ' : 'Remove bookmark') : isRtl ? 'حفظ المشروع' : 'Save project'}
-                      className={`min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg border text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                      className={`min-h-[42px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
                         saved
                           ? 'bg-[var(--ydc-accent-soft)] border-[var(--ydc-border)] text-[var(--ydc-accent-text)]'
                           : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)]'
@@ -457,7 +431,7 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                       type="button"
                       onClick={() => toggleCollaborationRequest(proj.id)}
                       aria-pressed={requested}
-                      className={`min-h-[32px] sm:min-h-[34px] px-2.5 py-1 rounded-lg border text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      className={`min-h-[42px] sm:min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                         requested
                           ? 'bg-[var(--ydc-success-bg)] border-[var(--ydc-success-border)] text-[var(--ydc-success-text)]'
                           : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)]'
@@ -489,7 +463,7 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={isRtl ? 'فتح المستودع' : 'Open repository'}
-                        className="min-h-[32px] sm:min-h-[34px] px-2 py-1 rounded-lg border border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] inline-flex items-center"
+                        className="min-h-[42px] sm:min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] inline-flex items-center"
                       >
                         <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                       </a>
@@ -519,15 +493,6 @@ export const ProjectsPage: React.FC<{ readonly onNavigate: (id: RouteId) => void
             <p className="ydc-body-text text-[var(--ydc-text-secondary)]">
               {isRtl ? selectedProject.summaryAr : selectedProject.summaryEn}
             </p>
-
-            <div className="space-y-1.5">
-              <h4 className="text-xs font-bold text-[var(--ydc-text)]">
-                {isRtl ? 'المكدس التقني (Tech Stack)' : 'Tech Stack'}
-              </h4>
-              <p className="text-xs font-mono-tabular text-[var(--ydc-text-secondary)] break-words" dir="ltr">
-                {selectedProject.stack.join(' · ')}
-              </p>
-            </div>
 
             {selectedProject.contributorsNeeded.length > 0 ? (
               <div className="space-y-1.5 p-3.5 rounded-xl bg-[var(--ydc-surface-muted)]/60 border border-[var(--ydc-border)]">

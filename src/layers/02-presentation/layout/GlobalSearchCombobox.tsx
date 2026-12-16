@@ -528,8 +528,8 @@ export const GlobalSearchCombobox: React.FC<GlobalSearchComboboxProps> = ({
                           <p className="text-xs sm:text-sm font-semibold text-[var(--ydc-text)] truncate">
                             {project.name}
                           </p>
-                          <p className="text-[11px] text-[var(--ydc-text-muted)] truncate font-mono-tabular">
-                            {project.stack.slice(0, 3).join(' · ')}
+                          <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                            {isRtl ? project.summaryAr : project.summaryEn}
                             {' · '}
                             {project.starsCount} ★
                           </p>

@@ -12,3 +12,5 @@ export * from './PageHeader';
 export * from './StatusLabel';
 export * from './InfoTooltip';
 export * from './SocialAuthButtons';
+export * from './tilt3d';
+

@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useCommunityState } from '../../04-ui-state';
 import type { RouteId, RouteMeta } from '../../08-domain';
 import { ThreadDrawer } from '../components/ThreadDrawer';
-import { MobileBottomNav, MobileMoreSheet } from './MobileNav';
+import { DesktopAllPagesDock, MobileBottomNav, MobileMoreSheet } from './MobileNav';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 
@@ -87,14 +87,17 @@ export const AppShell: React.FC<AppShellProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen flex bg-[var(--ydc-bg)] text-[var(--ydc-text)] overflow-x-clip">
-      {/* Subtle TechAtlas Teal & Gold Atmospheric Glow Backdrop */}
+    <div className="relative min-h-[100dvh] flex bg-[var(--ydc-bg)] text-[var(--ydc-text)] overflow-x-clip">
+      {/* 3D Spatial Canvas Backdrop: Perspective Floor Grid + Floating Depth Planes + Atmospheric Glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        className="ydc-3d-backdrop pointer-events-none fixed inset-0 z-0 overflow-hidden"
       >
-        <div className="absolute -top-32 start-1/3 w-[520px] h-[360px] rounded-full bg-[#14b8a6]/12 dark:bg-[#14b8a6]/14 blur-[120px]" />
-        <div className="hidden dark:block absolute top-1/4 -end-24 w-[380px] h-[380px] rounded-full bg-[#d97706]/10 blur-[130px]" />
+        <div className="ydc-3d-floor" />
+        <div className="ydc-3d-plane ydc-3d-plane-a hidden md:block" />
+        <div className="ydc-3d-plane ydc-3d-plane-b hidden md:block" />
+        <div className="hidden md:block absolute -top-32 start-1/3 w-[520px] h-[360px] rounded-full bg-[#14b8a6]/12 dark:bg-[#14b8a6]/15 blur-[120px]" />
+        <div className="hidden dark:md:block absolute top-1/4 -end-24 w-[380px] h-[380px] rounded-full bg-[#d97706]/11 blur-[130px]" />
       </div>
 
       <Sidebar
@@ -116,7 +119,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           notificationsOpenSignal={notificationsOpenSignal}
         />
 
-        <main className="flex-1 min-w-0 logical-pad-page pb-28 md:pb-10 max-w-[1240px] w-full mx-auto">
+        <main className="flex-1 min-w-0 logical-pad-page pb-28 md:pb-20 max-w-[1240px] w-full mx-auto">
           <motion.div
             key={routeTransitionKey}
             initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
@@ -126,6 +129,13 @@ export const AppShell: React.FC<AppShellProps> = ({
             {children}
           </motion.div>
         </main>
+
+        <DesktopAllPagesDock
+          currentRouteId={currentRoute.id}
+          standalonePath={standaloneLabel?.path ?? null}
+          onNavigate={onNavigate}
+          onNavigatePath={onNavigatePath}
+        />
       </div>
 
       <MobileBottomNav

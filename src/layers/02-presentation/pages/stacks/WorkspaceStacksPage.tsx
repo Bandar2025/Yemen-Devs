@@ -200,7 +200,7 @@ export const WorkspaceStacksPage: React.FC<WorkspaceStacksPageProps> = () => {
             {PRESET_TEMPLATES.map((tmpl) => (
               <Card key={tmpl.title} interactive className="flex flex-col justify-between gap-4">
                 <div className="space-y-2">
-                  <p className="text-xs font-mono-tabular font-semibold text-[var(--ydc-accent-text)]">
+                  <p className="text-xs font-semibold text-[var(--ydc-accent-text)]">
                     {tmpl.category}
                   </p>
                   <h3 className="font-bold text-base text-[var(--ydc-text)]">{tmpl.title}</h3>
@@ -208,10 +208,7 @@ export const WorkspaceStacksPage: React.FC<WorkspaceStacksPageProps> = () => {
                     {tmpl.description}
                   </p>
                 </div>
-                <div className="space-y-3">
-                  <p className="text-[11px] font-mono-tabular text-[var(--ydc-text-muted)]" dir="ltr">
-                    {tmpl.tools.join(' · ')}
-                  </p>
+                <div>
                   <Button
                     type="button"
                     variant="secondary"
@@ -390,14 +387,14 @@ export const WorkspaceStacksPage: React.FC<WorkspaceStacksPageProps> = () => {
               <Card key={stack.id} interactive className="flex flex-col justify-between gap-4">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono-tabular font-semibold text-[var(--ydc-accent-text)]">
+                    <span className="text-xs font-semibold text-[var(--ydc-accent-text)]">
                       {stack.category}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleDelete(stack.id)}
                       aria-label={isRtl ? 'حذف بيئة العمل' : 'Delete stack'}
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-[var(--ydc-error-text)] hover:bg-[var(--ydc-error-bg)] rounded-lg transition-colors cursor-pointer"
+                      className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-[var(--ydc-error-text)] hover:bg-[var(--ydc-error-bg)] rounded-xl transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -408,9 +405,6 @@ export const WorkspaceStacksPage: React.FC<WorkspaceStacksPageProps> = () => {
                       {stack.description}
                     </p>
                   </div>
-                  <p className="text-[11px] font-mono-tabular text-[var(--ydc-text-muted)]" dir="ltr">
-                    {stack.tools.join(' · ')}
-                  </p>
                 </div>
 
                 <div className="flex items-center justify-between pt-3 border-t border-[var(--ydc-border)] text-[11px] font-mono-tabular text-[var(--ydc-text-muted)]">

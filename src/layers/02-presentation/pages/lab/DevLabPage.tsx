@@ -329,6 +329,22 @@ export const DevLabPage: React.FC = () => {
     [useCases, labTools, selectedCategory, searchQuery, favoriteLabToolIds],
   );
 
+  const displayedTools = useMemo(() => {
+    if (selectedCategory !== 'all' || searchQuery.trim().length > 0 || favoriteLabToolIds.size === 0) {
+      return filteredTools;
+    }
+    const pinned: LabToolDefinition[] = [];
+    const others: LabToolDefinition[] = [];
+    for (const tool of filteredTools) {
+      if (favoriteLabToolIds.has(tool.id)) {
+        pinned.push(tool);
+      } else {
+        others.push(tool);
+      }
+    }
+    return [...pinned, ...others];
+  }, [filteredTools, selectedCategory, searchQuery, favoriteLabToolIds]);
+
   const categoryCounts = useMemo(() => {
     const counts: Record<LabToolCategory | 'all' | 'favorites', number> = {
       all: labTools.length,
@@ -550,14 +566,16 @@ export const DevLabPage: React.FC = () => {
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredTools.map((tool) => {
+              {displayedTools.map((tool) => {
                 const isFav = favoriteLabToolIds.has(tool.id);
                 return (
                   <Card
                     key={tool.id}
                     as="article"
                     interactive
-                    className="flex flex-col justify-between gap-4 cursor-pointer"
+                    className={`flex flex-col justify-between gap-4 cursor-pointer ${
+                      isFav ? 'border-amber-400/35' : ''
+                    }`}
                     onClick={() => setActiveToolId(tool.id)}
                     title={
                       <span className="inline-flex items-center gap-2.5 min-w-0">
@@ -568,33 +586,40 @@ export const DevLabPage: React.FC = () => {
                       </span>
                     }
                     headerAction={
-                      <button
-                        type="button"
-                        aria-pressed={isFav}
-                        aria-label={
-                          isFav
-                            ? isRtl
-                              ? `إزالة ${tool.nameAr} من المفضلة`
-                              : `Remove ${tool.nameEn} from favorites`
-                            : isRtl
-                              ? `إضافة ${tool.nameAr} إلى المفضلة`
-                              : `Add ${tool.nameEn} to favorites`
-                        }
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleFavoriteLabTool(tool.id);
-                        }}
-                        className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                          isFav
-                            ? 'bg-amber-500/15 border-amber-400/40 text-amber-500'
-                            : 'border-transparent text-[var(--ydc-text-muted)] hover:text-amber-500 hover:bg-[var(--ydc-surface-muted)]'
-                        }`}
-                      >
-                        <Star
-                          className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`}
-                          aria-hidden="true"
-                        />
-                      </button>
+                      <div className="inline-flex items-center gap-1.5 shrink-0">
+                        {isFav ? (
+                          <span className="text-[11px] font-semibold text-amber-500">
+                            {isRtl ? 'مثبتة' : 'Pinned'}
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          aria-pressed={isFav}
+                          aria-label={
+                            isFav
+                              ? isRtl
+                                ? `إزالة ${tool.nameAr} من المفضلة`
+                                : `Remove ${tool.nameEn} from favorites`
+                              : isRtl
+                                ? `إضافة ${tool.nameAr} إلى المفضلة`
+                                : `Add ${tool.nameEn} to favorites`
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavoriteLabTool(tool.id);
+                          }}
+                          className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                            isFav
+                              ? 'bg-amber-500/15 border-amber-400/40 text-amber-500'
+                              : 'border-transparent text-[var(--ydc-text-muted)] hover:text-amber-500 hover:bg-[var(--ydc-surface-muted)]'
+                          }`}
+                        >
+                          <Star
+                            className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </div>
                     }
                     tooltip={isRtl ? tool.tooltipAr : tool.tooltipEn}
                     description={isRtl ? tool.descriptionAr : tool.descriptionEn}

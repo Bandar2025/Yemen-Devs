@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Code2 } from 'lucide-react';
+import { Layers } from 'lucide-react';
 
 interface ResilientMediaFrameProps {
   readonly src: string;
@@ -7,6 +7,7 @@ interface ResilientMediaFrameProps {
   readonly aspectClass?: string;
   readonly className?: string;
   readonly overlay?: React.ReactNode;
+  readonly priority?: boolean;
 }
 
 export const ResilientMediaFrame: React.FC<ResilientMediaFrameProps> = ({
@@ -15,22 +16,23 @@ export const ResilientMediaFrame: React.FC<ResilientMediaFrameProps> = ({
   aspectClass = 'aspect-[4/3]',
   className = '',
   overlay,
+  priority = false,
 }) => {
   const [hasError, setHasError] = useState(false);
 
   return (
     <div
-      className={`relative overflow-hidden rounded-xl border border-[var(--ydc-border)] ydc-media-fallback ${aspectClass} ${className}`}
+      className={`relative overflow-hidden rounded-xl border border-[var(--ydc-border)] ydc-media-fallback shadow-[0_14px_28px_-14px_rgba(2,6,20,0.45)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:[transform:perspective(900px)_translateZ(14px)_scale(1.015)] ${aspectClass} ${className}`}
     >
       {!hasError ? (
         <img
           src={src}
           alt={alt}
-          loading="eager"
+          loading={priority ? 'eager' : 'lazy'}
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setHasError(true)}
-          className="h-full w-full object-cover transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03]"
+          className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.035]"
         />
       ) : (
         <div
@@ -47,7 +49,7 @@ export const ResilientMediaFrame: React.FC<ResilientMediaFrameProps> = ({
             <path d="M64 0V200M160 0V200M256 0V200" stroke="#d97706" strokeWidth="0.75" />
           </svg>
           <div className="relative z-10 w-12 h-12 rounded-2xl border border-teal-400/35 bg-[#0b1020]/80 flex items-center justify-center text-teal-300">
-            <Code2 className="w-6 h-6" aria-hidden="true" />
+            <Layers className="w-6 h-6" aria-hidden="true" />
           </div>
         </div>
       )}
@@ -65,3 +67,4 @@ export const ResilientMediaFrame: React.FC<ResilientMediaFrameProps> = ({
     </div>
   );
 };
+

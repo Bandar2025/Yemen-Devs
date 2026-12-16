@@ -183,7 +183,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
         aria-label={unreadLabel}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="relative min-h-[40px] min-w-[40px] rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface)] hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-muted)] text-[var(--ydc-text-secondary)] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
+        className="relative min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl border border-[var(--ydc-border)] bg-[var(--ydc-surface)] hover:border-[var(--ydc-border-strong)] hover:bg-[var(--ydc-surface-muted)] text-[var(--ydc-text-secondary)] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
       >
         <Bell className="w-4 h-4" aria-hidden="true" />
         {unreadCount > 0 ? (
@@ -201,7 +201,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           role="dialog"
           aria-modal="false"
           aria-label={isRtl ? 'مركز الإشعارات' : 'Notification Center'}
-          className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-full sm:end-0 sm:mt-2 sm:w-[400px] z-50 rounded-2xl ydc-elevated-surface overflow-hidden ydc-route-enter"
+          className="fixed inset-x-3 top-[58px] sm:absolute sm:inset-x-auto sm:top-full sm:end-0 sm:mt-2 sm:w-[400px] z-50 rounded-2xl ydc-elevated-surface overflow-hidden ydc-route-enter"
         >
           <div className="px-4 py-3.5 border-b border-[var(--ydc-border)] flex items-center justify-between gap-2">
             <div className="min-w-0 flex items-center gap-2">

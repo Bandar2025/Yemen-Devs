@@ -12,8 +12,9 @@ import {
   SegmentedTabs,
   SkeletonBlock,
   Textarea,
+  usePointerTilt3D,
 } from '../../03-design-system';
-import type { RouteId } from '../../08-domain';
+import { stripCodeFromMarkdown, type RouteId } from '../../08-domain';
 import { SafeMarkdown } from '../components/SafeMarkdown';
 
 interface DiscussionsPageProps {
@@ -51,6 +52,7 @@ export const DiscussionsPage: React.FC<DiscussionsPageProps> = ({
   const [errors, setErrors] = useState<readonly string[]>([]);
   const [requiresAuthPrompt, setRequiresAuthPrompt] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
+  const discussionTilt = usePointerTilt3D<HTMLElement>(true);
 
   const discussions = useMemo(
     () => useCases.filterDiscussions(posts, category, globalSearch),
@@ -225,7 +227,8 @@ export const DiscussionsPage: React.FC<DiscussionsPageProps> = ({
               return (
                 <article
                   key={thread.id}
-                  className="ydc-code-card rounded-2xl p-4 sm:p-5 lg:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 group"
+                  className="ydc-code-card ydc-3d-card rounded-2xl p-4 sm:p-5 lg:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 group"
+                  {...discussionTilt}
                 >
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ydc-text-muted)]">
@@ -247,13 +250,10 @@ export const DiscussionsPage: React.FC<DiscussionsPageProps> = ({
                       <span>{isRtl ? thread.createdAtLabelAr : thread.createdAtLabelEn}</span>
                     </div>
 
-                    <h3 className="text-base font-semibold text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200">
-                      {thread.title}
+                    <h3 className="text-[1.0625rem] sm:text-lg font-extrabold tracking-tight text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200 leading-snug">
+                      {stripCodeFromMarkdown(thread.title)}
                     </h3>
-                    <SafeMarkdown content={thread.excerpt} className="text-sm" />
-                    <p className="text-xs text-[var(--ydc-text-muted)] font-mono-tabular break-words">
-                      {thread.tags.map((t) => `#${t}`).join(' · ')}
-                    </p>
+                    <SafeMarkdown content={thread.excerpt} stripCode className="text-sm" />
                   </div>
 
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--ydc-border)]">
@@ -267,7 +267,7 @@ export const DiscussionsPage: React.FC<DiscussionsPageProps> = ({
                         onClick={() => toggleBookmark(thread.id)}
                         aria-pressed={isSaved}
                         aria-label={isSaved ? (isRtl ? 'إزالة الحفظ' : 'Remove bookmark') : isRtl ? 'حفظ النقاش' : 'Save discussion'}
-                        className={`min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 border transition-[background-color,border-color,color] duration-200 cursor-pointer ${
+                        className={`min-h-[42px] sm:min-h-[38px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 border transition-[background-color,border-color,color] duration-200 cursor-pointer ${
                           isSaved
                             ? 'bg-[var(--ydc-accent-soft)] border-[var(--ydc-border-strong)] text-[var(--ydc-accent-text)]'
                             : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)]'

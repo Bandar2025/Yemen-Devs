@@ -186,3 +186,34 @@ export function parseMarkdownBlocks(raw: string): readonly MarkdownBlock[] {
 
   return blocks;
 }
+
+/**
+ * Removes fenced code blocks, HTML code/pre tags, inline backtick formatting,
+ * and inline #hashtag tokens so display cards show clean, human-readable prose.
+ */
+export function stripCodeFromMarkdown(raw: string): string {
+  if (!raw) return '';
+  const normalized = raw.replace(/\r\n/g, '\n');
+  const withoutBacktickFences = normalized.replace(/```[\s\S]*?(?:```|$)/g, '\n');
+  const withoutTildeFences = withoutBacktickFences.replace(/~~~[\s\S]*?(?:~~~|$)/g, '\n');
+  const withoutHtmlCode = withoutTildeFences
+    .replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, '\n')
+    .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, '$1');
+  const withoutInlineCode = withoutHtmlCode.replace(/`([^`\n]+)`/g, '$1');
+  const withoutHashTags = withoutInlineCode.replace(
+    /(^|[\s(])#[A-Za-z0-9_\-\u0600-\u06FF]+(?=$|[\s.,،؛:!?)\]}])/g,
+    '$1',
+  );
+  return withoutHashTags
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function extractCleanSummary(raw: string, maxLength = 220): string {
+  const cleaned = stripCodeFromMarkdown(raw).replace(/\s+/g, ' ').trim();
+  if (!cleaned || cleaned.length <= maxLength) return cleaned;
+  return `${cleaned.slice(0, maxLength).trimEnd()}…`;
+}
+

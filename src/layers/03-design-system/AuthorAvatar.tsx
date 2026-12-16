@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface AuthorAvatarProps {
   readonly name: string;
+  readonly avatarUrl?: string | null;
   readonly size?: 'sm' | 'md' | 'lg';
   readonly accent?: boolean;
 }
@@ -21,15 +22,23 @@ const SIZE_MAP = {
 
 export const AuthorAvatar: React.FC<AuthorAvatarProps> = ({
   name,
+  avatarUrl,
   size = 'md',
   accent = false,
 }) => {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
+
   const initials = getInitials(name);
+  const showImage = Boolean(avatarUrl && avatarUrl.trim().length > 0 && !imgError);
 
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex items-center justify-center rounded-xl font-semibold shrink-0 select-none border ${
+      className={`inline-flex items-center justify-center overflow-hidden rounded-xl font-semibold shrink-0 select-none border ${
         SIZE_MAP[size]
       } ${
         accent
@@ -37,7 +46,19 @@ export const AuthorAvatar: React.FC<AuthorAvatarProps> = ({
           : 'bg-[var(--ydc-surface-muted)] text-[var(--ydc-text)] border-[var(--ydc-border)]'
       }`}
     >
-      {initials}
+      {showImage ? (
+        <img
+          src={avatarUrl!}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        initials
+      )}
     </span>
   );
 };

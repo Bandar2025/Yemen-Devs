@@ -117,6 +117,7 @@ export type StandalonePageId =
   | 'forgot-password'
   | 'reset-password'
   | 'public-profile'
+  | 'post-detail'
   | 'settings-profile'
   | 'settings-account'
   | 'auth-callback'
@@ -298,6 +299,20 @@ export function matchStandalonePath(pathname: string): StandaloneRouteMatch | nu
         descriptionAr: 'الملف الشخصي العام للمطور',
         descriptionEn: 'Public developer profile',
         params: { username },
+      };
+    }
+  }
+  if (normalized.startsWith('/posts/')) {
+    const postId = decodeURIComponent(normalized.slice(7)).trim();
+    if (postId && !postId.includes('/')) {
+      return {
+        id: 'post-detail',
+        path: normalized,
+        labelAr: 'تفاصيل المنشور',
+        labelEn: 'Post Detail',
+        descriptionAr: 'عرض المنشور والنقاش والتعليقات الكاملة',
+        descriptionEn: 'Full community post and discussion thread',
+        params: { postId },
       };
     }
   }

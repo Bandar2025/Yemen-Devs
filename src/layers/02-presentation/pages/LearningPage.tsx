@@ -256,9 +256,6 @@ export const LearningPage: React.FC = () => {
                                     {isRtl ? ms.titleAr : ms.titleEn}
                                   </h5>
                                 </div>
-                                <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)]" dir="ltr">
-                                  {ms.skills.join(' · ')}
-                                </p>
                                 <p className="text-xs text-[var(--ydc-text-secondary)]">
                                   <span className="font-semibold text-[var(--ydc-text)]">
                                     {isRtl ? 'المشروع العملي: ' : 'Capstone Build: '}
@@ -369,7 +366,7 @@ export const LearningPage: React.FC = () => {
                             onClick={() => toggleBookmark(res.id)}
                             aria-pressed={saved}
                             aria-label={saved ? (isRtl ? 'إزالة الحفظ' : 'Unsave') : isRtl ? 'حفظ' : 'Save'}
-                            className={`min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                            className={`min-h-[40px] sm:min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
                               saved
                                 ? 'bg-[var(--ydc-accent-soft)] border-[var(--ydc-border)] text-[var(--ydc-accent-text)]'
                                 : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)]'
@@ -467,15 +464,6 @@ export const LearningPage: React.FC = () => {
                     ))}
                   </ul>
                 </div>
-
-                <div className="space-y-2">
-                  <h4 className="text-xs font-bold text-[var(--ydc-text)]">
-                    {isRtl ? 'أطر العمل والمكتبات الشائعة:' : 'Popular Frameworks:'}
-                  </h4>
-                  <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)]" dir="ltr">
-                    {activeLanguage.popularFrameworks.join(' · ')}
-                  </p>
-                </div>
               </div>
 
               <div className="space-y-2">
@@ -547,17 +535,13 @@ export const LearningPage: React.FC = () => {
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-[var(--ydc-border)] flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono text-[var(--ydc-text-muted)] truncate" dir="ltr">
-                        {site.url.replace(/^https?:\/\//, '')}
-                      </span>
-
+                    <div className="pt-3 border-t border-[var(--ydc-border)] flex items-center justify-end gap-2">
                       {validUrl ? (
                         <a
                           href={site.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ydc-border)] text-xs font-semibold text-[var(--ydc-text)] hover:bg-[var(--ydc-surface-muted)] inline-flex items-center gap-1.5 shrink-0"
+                          className="min-h-[40px] sm:min-h-[38px] px-3 py-1.5 rounded-xl border border-[var(--ydc-border)] text-xs font-semibold text-[var(--ydc-text)] hover:bg-[var(--ydc-surface-muted)] inline-flex items-center gap-1.5 shrink-0"
                         >
                           <span>{isRtl ? 'فتح المرجع' : 'Open Docs'}</span>
                           <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />

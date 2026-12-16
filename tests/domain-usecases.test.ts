@@ -117,9 +117,18 @@ test('Local post & comment creation marks origin as local-session and clears dra
   assert.match(comment.value.createdAtLabel, /محلي|الآن/);
 });
 
-test('Home feed query supports latest, following, active sorting, and search', () => {
+test('Home feed query supports all, latest, following, active, questions, projects, tag filter, and search', () => {
   const { useCases } = createTestUseCases();
   const snap = useCases.getInitialSnapshot();
+
+  const allPosts = useCases.queryHomeFeed({
+    allPosts: snap.posts,
+    tab: 'all',
+    query: '',
+    likedPostIds: new Set(),
+    extraCommentsByPost: new Map(),
+  });
+  assert.equal(allPosts.length, snap.posts.length);
 
   const followingPosts = useCases.queryHomeFeed({
     allPosts: snap.posts,
@@ -139,6 +148,37 @@ test('Home feed query supports latest, following, active sorting, and search', (
     extraCommentsByPost: new Map(),
   });
   assert.ok(activePosts[0].likesCount >= activePosts[activePosts.length - 1].likesCount);
+
+  const questionPosts = useCases.queryHomeFeed({
+    allPosts: snap.posts,
+    tab: 'questions',
+    query: '',
+    likedPostIds: new Set(),
+    extraCommentsByPost: new Map(),
+  });
+  assert.ok(questionPosts.length >= 1);
+  assert.ok(questionPosts.every((p) => p.kind === 'question'));
+
+  const projectPosts = useCases.queryHomeFeed({
+    allPosts: snap.posts,
+    tab: 'projects',
+    query: '',
+    likedPostIds: new Set(),
+    extraCommentsByPost: new Map(),
+  });
+  assert.ok(Array.isArray(projectPosts));
+
+  const popularTags = useCases.extractPopularFeedTags(snap.posts, 8);
+  assert.ok(popularTags.length >= 1);
+  const tagFiltered = useCases.queryHomeFeed({
+    allPosts: snap.posts,
+    tab: 'all',
+    query: '',
+    likedPostIds: new Set(),
+    extraCommentsByPost: new Map(),
+    tag: popularTags[0].tag,
+  });
+  assert.ok(tagFiltered.length >= 1);
 
   const searchMatches = useCases.queryHomeFeed({
     allPosts: snap.posts,

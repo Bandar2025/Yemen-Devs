@@ -5,15 +5,19 @@ import {
   BookOpen,
   Bot,
   Cpu,
+  Flame,
   FolderGit2,
+  Hash,
+  Heart,
   HelpCircle,
   Layers,
+  MessageSquare,
   PenSquare,
   Rocket,
   Send,
   Star,
-  Tag,
   UserPlus,
+  UsersRound,
   Wrench,
   X,
 } from 'lucide-react';
@@ -27,9 +31,10 @@ import {
   SegmentedTabs,
   SkeletonBlock,
   Textarea,
+  usePointerTilt3D,
 } from '../../03-design-system';
 import { useAuth, useCommunityState } from '../../04-ui-state';
-import type { FeedSortTab, PostKind, RouteId } from '../../08-domain';
+import { stripCodeFromMarkdown, type FeedSortTab, type PostKind, type RouteId } from '../../08-domain';
 import { PostCard } from '../components/PostCard';
 import { ResilientMediaFrame } from '../components/ResilientMediaFrame';
 
@@ -41,7 +46,6 @@ interface HomeFeedPageProps {
 
 const HERO_WORKSPACE_IMAGE = '/src/assets/images/hero_coding_workspace_1796602925433.jpg';
 const PROJECTS_SHOWCASE_IMAGE = '/src/assets/images/featured_project_showcase_1796602926050.jpg';
-const LAB_ATELIER_IMAGE = '/src/assets/images/developer_lab_atelier_1796602925400.jpg';
 
 export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   onNavigate,
@@ -54,6 +58,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
     posts,
     projects,
     labTools,
+    members,
     membersById,
     globalSearch,
     setGlobalSearch,
@@ -61,6 +66,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
     bookmarkedIds,
     toggleBookmark,
     inspectMemberProfile,
+    setActiveThreadPostId,
     extraCommentsCountByPost,
     publishForumPost,
     forumLoading,
@@ -70,8 +76,8 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   } = useCommunityState();
   const { session } = useAuth();
 
-  const [tab, setTab] = useState<FeedSortTab>('latest');
-  const [selectedTag, setSelectedTag] = useState<string>('all');
+  const [tab, setTab] = useState<FeedSortTab>('all');
+  const [selectedTag, setSelectedTag] = useState('');
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
   const [isTabLoading, setIsTabLoading] = useState(false);
   const [visibleCount, setVisibleCount] = useState(10);
@@ -85,6 +91,8 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
   const [requiresAuthPrompt, setRequiresAuthPrompt] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const composerSectionRef = useRef<HTMLDivElement | null>(null);
+  const heroTiltHandlers = usePointerTilt3D<HTMLElement>(true, 3);
+  const cardTiltHandlers = usePointerTilt3D<HTMLElement>(true, 4);
 
   const previewMember = membersById.get('demo-user-1');
   const memberName = session.isAuthenticated && session.user
@@ -130,7 +138,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
 
   useEffect(() => {
     setVisibleCount(10);
-  }, [globalSearch]);
+  }, [globalSearch, selectedTag]);
 
   useEffect(() => {
     if (autoOpenComposerKey <= 0) return;
@@ -150,16 +158,6 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
     setVisibleCount(10);
   };
 
-  const handleSelectTag = (nextTag: string) => {
-    setSelectedTag((prev) => (prev === nextTag ? 'all' : nextTag));
-    setVisibleCount(10);
-  };
-
-  const popularTags = useMemo(
-    () => useCases.extractPopularFeedTags(posts, 12),
-    [useCases, posts],
-  );
-
   const feedPosts = useMemo(
     () =>
       useCases.queryHomeFeed({
@@ -170,7 +168,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
         extraCommentsByPost: extraCommentsCountByPost,
         bookmarkedIds,
         bookmarkedOnly: showBookmarkedOnly,
-        tag: selectedTag === 'all' ? undefined : selectedTag,
+        tag: selectedTag || undefined,
       }),
     [
       useCases,
@@ -184,6 +182,31 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
       selectedTag,
     ],
   );
+
+  const popularTags = useMemo(
+    () => useCases.extractPopularFeedTags(posts, 12),
+    [useCases, posts],
+  );
+
+  const newestMembers = useMemo(() => members.slice(0, 5), [members]);
+
+  const topPosts = useMemo(() => {
+    return [...posts]
+      .sort((a, b) => {
+        const aScore =
+          a.likesCount +
+          (likedPostIds.has(a.id) ? 1 : 0) +
+          a.commentsCount +
+          (extraCommentsCountByPost.get(a.id) ?? 0);
+        const bScore =
+          b.likesCount +
+          (likedPostIds.has(b.id) ? 1 : 0) +
+          b.commentsCount +
+          (extraCommentsCountByPost.get(b.id) ?? 0);
+        return bScore - aScore;
+      })
+      .slice(0, 3);
+  }, [posts, likedPostIds, extraCommentsCountByPost]);
 
   const savedProjects = useMemo(
     () =>
@@ -271,8 +294,9 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {/* Showcase Hero Card: Clean Headline + Actions + Cinematic Coding Workspace */}
+      {/* Showcase Hero Card: Prominent Yemen Devs Brand + Actions + 3D Cinematic Workspace */}
       <section
+        {...heroTiltHandlers}
         aria-label={
           session.isAuthenticated
             ? isRtl
@@ -282,25 +306,40 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
               ? 'مقدمة منصة Yemen Devs'
               : 'Yemen Devs Overview'
         }
-        className="ydc-showcase-hero rounded-2xl p-4 sm:p-6 lg:p-7 group"
+        className="ydc-showcase-hero ydc-3d-card rounded-2xl p-4 sm:p-6 lg:p-7 group"
       >
         <div aria-hidden="true" className="ydc-hero-grid-veil pointer-events-none absolute inset-0" />
 
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
-          <div className="lg:col-span-7 flex flex-col justify-between gap-4 sm:gap-6 min-w-0 text-start">
-            <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4 min-w-0">
-              <div className="shrink-0">
-                <BrandMark size="md" />
+          <div className="lg:col-span-7 flex flex-col justify-between gap-4 sm:gap-5 min-w-0 text-start">
+            <div className="space-y-2.5 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <BrandMark size="md" className="shrink-0" />
+                <div className="min-w-0">
+                  <h1
+                    dir="ltr"
+                    className="ydc-font-display text-2xl sm:text-3xl lg:text-[2.125rem] font-extrabold tracking-tight leading-none text-[var(--ydc-text)]"
+                  >
+                    Yemen{' '}
+                    <span className="bg-gradient-to-r from-[#14b8a6] via-[#2dd4bf] to-[#f59e0b] bg-clip-text text-transparent">
+                      Devs
+                    </span>
+                  </h1>
+                  <p className="mt-1 text-xs sm:text-[13px] font-semibold text-[var(--ydc-accent-text)]">
+                    {isRtl ? 'منصة المطورين اليمنيين والعرب' : 'Yemeni & Arab Developers Hub'}
+                  </p>
+                </div>
               </div>
-              <h2 className="text-lg sm:text-2xl lg:text-[1.75rem] font-bold leading-[1.42] sm:leading-[1.35] text-[var(--ydc-text)] max-w-2xl">
+
+              <p className="text-sm sm:text-base lg:text-[1.0625rem] font-semibold leading-relaxed text-[var(--ydc-text-secondary)] max-w-2xl">
                 {session.isAuthenticated
                   ? isRtl
-                    ? `أهلاً بك يا ${memberName}`
-                    : `Welcome back, ${memberName}`
+                    ? `أهلاً بك يا ${memberName} — واصل نشر مشاريعك ونقاشاتك التقنية.`
+                    : `Welcome back, ${memberName} — continue sharing builds and engineering discussions.`
                   : isRtl
-                    ? 'مساحة تجمع المبرمجين اليمنيين والعرب، وتحوّل المعرفة إلى مشاريع'
-                    : 'Where Yemeni & Arab developers turn knowledge into production projects'}
-              </h2>
+                    ? 'مساحة تجمع المبرمجين اليمنيين والعرب، وتحوّل المعرفة إلى مشاريع حقيقية.'
+                    : 'Where Yemeni & Arab developers turn knowledge into production projects.'}
+              </p>
             </div>
 
             {!session.isAuthenticated ? (
@@ -385,6 +424,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                   : 'Modern software engineering studio workspace in calm cinematic lighting'
               }
               aspectClass="aspect-[16/9] lg:aspect-auto lg:h-full lg:min-h-[200px]"
+              priority
             />
           </div>
         </div>
@@ -419,12 +459,21 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
           {/* Expandable Composer */}
           <div ref={composerSectionRef}>
             <section
+              {...cardTiltHandlers}
               aria-label={isRtl ? 'إنشاء منشور جديد' : 'Create Forum Post'}
-              className="ydc-code-card rounded-2xl p-4 sm:p-5"
+              className="ydc-code-card ydc-3d-card rounded-2xl p-4 sm:p-5"
             >
               {!composerExpanded ? (
                 <div className="flex items-center gap-3">
-                  <AuthorAvatar name={memberName} size="sm" />
+                  <AuthorAvatar
+                    name={memberName}
+                    avatarUrl={
+                      session.isAuthenticated && session.user
+                        ? session.user.avatarUrl
+                        : previewMember?.avatarUrl
+                    }
+                    size="sm"
+                  />
                   <button
                     type="button"
                     onClick={() => setComposerExpanded(true)}
@@ -579,7 +628,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
             </section>
           </div>
 
-          {/* Feed Tabs, Quick Bookmark Toggle & Active Filter Bar */}
+          {/* Feed Tabs & Quick Bookmark Toggle */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -588,9 +637,11 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                   value={tab}
                   onChange={handleTabChange}
                   options={[
-                    { id: 'latest', label: isRtl ? 'أحدث المنشورات' : 'Latest' },
-                    { id: 'following', label: isRtl ? 'المتابَعة' : 'Following' },
-                    { id: 'active', label: isRtl ? 'الأكثر نشاطًا' : 'Most Active' },
+                    { id: 'all', label: isRtl ? 'الكل' : 'All' },
+                    { id: 'latest', label: isRtl ? 'الأحدث' : 'Latest' },
+                    { id: 'active', label: isRtl ? 'الأكثر تفاعلاً' : 'Most Active' },
+                    { id: 'questions', label: isRtl ? 'أسئلة' : 'Questions' },
+                    { id: 'projects', label: isRtl ? 'مشاريع' : 'Projects' },
                   ]}
                 />
 
@@ -598,7 +649,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                   type="button"
                   onClick={handleToggleBookmarkedOnly}
                   aria-pressed={showBookmarkedOnly}
-                  className={`min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl border inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
+                  className={`min-h-[42px] sm:min-h-[38px] px-3 sm:px-3.5 py-1.5 rounded-xl border inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
                     showBookmarkedOnly
                       ? 'bg-[var(--ydc-accent-soft)] border-[var(--ydc-border-strong)] text-[var(--ydc-accent-text)] shadow-[var(--ydc-glow-accent)]'
                       : 'bg-[var(--ydc-surface)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)] hover:-translate-y-0.5'
@@ -613,7 +664,18 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 text-[11px] sm:text-xs text-[var(--ydc-text-muted)] tabular-nums-data">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ydc-text-muted)] tabular-nums-data">
+                {selectedTag ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTag('')}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--ydc-accent-soft)] px-2.5 py-1 text-[var(--ydc-accent-text)] font-semibold hover:opacity-85 cursor-pointer"
+                  >
+                    <Hash className="w-3 h-3" aria-hidden="true" />
+                    <span>{selectedTag}</span>
+                    <X className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                ) : null}
                 {globalSearch ? (
                   <button
                     type="button"
@@ -626,67 +688,6 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                 <span>{isRtl ? `${totalDisplayedCount} عناصر` : `${totalDisplayedCount} items`}</span>
               </div>
             </div>
-
-            {/* Advanced Technology & Language Tag Filter Bar */}
-            {popularTags.length > 0 ? (
-              <div
-                aria-label={isRtl ? 'تصفية المنشورات حسب الوسم والتقنية' : 'Filter feed by technology tag'}
-                className="ydc-card-surface rounded-xl px-3 py-2.5 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">
-                  <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--ydc-text-secondary)] min-w-0">
-                    <Tag className="w-3.5 h-3.5 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {isRtl ? 'تصفية سريعة حسب التقنية أو اللغة' : 'Quick filter by tech or language'}
-                    </span>
-                  </div>
-                  {selectedTag !== 'all' ? (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTag('all')}
-                      className="text-[11px] font-semibold text-[var(--ydc-accent-text)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {isRtl ? 'عرض كل الوسوم' : 'All tags'}
-                    </button>
-                  ) : null}
-                </div>
-
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTag('all')}
-                    aria-pressed={selectedTag === 'all'}
-                    className={`min-h-[30px] sm:min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg border text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-[background-color,border-color,color] duration-150 cursor-pointer ${
-                      selectedTag === 'all'
-                        ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent'
-                        : 'bg-[var(--ydc-surface-muted)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)] hover:text-[var(--ydc-text)] hover:border-[var(--ydc-border-strong)]'
-                    }`}
-                  >
-                    {isRtl ? 'الكل' : 'All'}
-                  </button>
-
-                  {popularTags.map(({ tag, count }) => {
-                    const isActive = selectedTag.toLowerCase() === tag.toLowerCase();
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => handleSelectTag(tag)}
-                        aria-pressed={isActive}
-                        className={`min-h-[30px] sm:min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg border inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-mono-tabular whitespace-nowrap shrink-0 transition-[background-color,border-color,color] duration-150 cursor-pointer ${
-                          isActive
-                            ? 'bg-[var(--ydc-primary)] text-[var(--ydc-primary-contrast)] border-transparent font-semibold'
-                            : 'bg-[var(--ydc-surface)] text-[var(--ydc-text-secondary)] border-[var(--ydc-border)] hover:text-[var(--ydc-text)] hover:border-[var(--ydc-border-strong)]'
-                        }`}
-                      >
-                        <span>#{tag}</span>
-                        <span className="opacity-70 tabular-nums-data text-[10px]">{count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
           </div>
 
           {/* Loading / Empty / Populated Feed States */}
@@ -712,14 +713,14 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                     ? 'احفظ أي نقاش أو مشروع باستخدام أيقونة الحفظ ليظهر هنا مباشرة.'
                     : 'Bookmark any discussion or project to reach it quickly from here.'
                   : isRtl
-                    ? 'جرّب تعديل كلمات البحث أو اختيار وسم تقني مختلف.'
-                    : 'Try adjusting your search query, tag filter, or feed tabs.'
+                    ? 'جرّب تعديل كلمات البحث أو التبديل بين تبويبات العرض.'
+                    : 'Try adjusting your search query or switching feed tabs.'
               }
               actionLabel={isRtl ? 'إعادة ضبط البحث والفلاتر' : 'Reset search & filters'}
               onAction={() => {
                 setGlobalSearch('');
-                setTab('latest');
-                setSelectedTag('all');
+                setSelectedTag('');
+                setTab('all');
                 setShowBookmarkedOnly(false);
               }}
             />
@@ -745,8 +746,9 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
 
                     return (
                       <article
+                        {...cardTiltHandlers}
                         key={proj.id}
-                        className="ydc-code-card rounded-2xl p-4 sm:p-5 lg:p-6 space-y-3 group"
+                        className="ydc-code-card ydc-3d-card rounded-2xl p-4 sm:p-5 lg:p-6 space-y-3 group"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ydc-text-muted)]">
                           <div className="flex flex-wrap items-center gap-2">
@@ -763,23 +765,19 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                         </div>
 
                         <div className="space-y-1.5 text-start">
-                          <h3 className="text-base sm:text-lg font-bold text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200 leading-snug">
+                          <h3 className="text-[1.0625rem] sm:text-lg font-extrabold tracking-tight text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200 leading-snug">
                             <button
                               type="button"
                               onClick={() => onNavigate('projects')}
                               className="text-start cursor-pointer"
                             >
-                              {proj.name}
+                              {stripCodeFromMarkdown(proj.name)}
                             </button>
                           </h3>
                           <p className="ydc-body-text text-[var(--ydc-text-secondary)]">
-                            {isRtl ? proj.summaryAr : proj.summaryEn}
+                            {stripCodeFromMarkdown(isRtl ? proj.summaryAr : proj.summaryEn)}
                           </p>
                         </div>
-
-                        <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words" dir="ltr">
-                          {proj.stack.join(' · ')}
-                        </p>
 
                         <div className="pt-3 border-t border-[var(--ydc-border)] flex flex-wrap items-center justify-between gap-2">
                           <button
@@ -796,7 +794,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                               type="button"
                               onClick={() => toggleBookmark(proj.id)}
                               aria-pressed
-                              className="min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 bg-[var(--ydc-surface-muted)] text-[var(--ydc-text)] hover:opacity-90 transition-colors cursor-pointer"
+                              className="min-h-[42px] sm:min-h-[38px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 bg-[var(--ydc-surface-muted)] text-[var(--ydc-text)] hover:opacity-90 transition-colors cursor-pointer"
                             >
                               <Bookmark
                                 className="w-3.5 h-3.5 fill-current text-[var(--ydc-accent-text)]"
@@ -822,7 +820,12 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
               ) : null}
 
               {visibleFeedPosts.map((post) => (
-                <PostCard key={post.id} post={post} onNavigate={onNavigate} />
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  onNavigate={onNavigate}
+                  onNavigatePath={onNavigatePath}
+                />
               ))}
 
               {feedPosts.length > visibleCount || hasMorePosts ? (
@@ -849,13 +852,173 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
           )}
         </div>
 
-        {/* Light 2-Card Visual Discovery Rail (Side-by-side 2 columns on Tablet, vertical rail on Desktop) */}
+        {/* Sticky Community Sidebar: Popular Tags, New Members, Top Posts & Quick Discovery */}
         <aside
-          aria-label={isRtl ? 'بطاقات الاكتشاف السريع' : 'Discovery Rail'}
-          className="xl:col-span-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4 sm:gap-5"
+          aria-label={isRtl ? 'الشريط الجانبي للمجتمع' : 'Community Sticky Sidebar'}
+          className="xl:col-span-4 xl:sticky xl:top-20 space-y-4 sm:space-y-5"
         >
-          {/* Card 1: Featured Projects */}
-          <section className="ydc-code-card rounded-2xl p-4 sm:p-5 space-y-4 group">
+          {/* 1. الوسوم الشائعة (Clickable Tags Cloud) */}
+          <section {...cardTiltHandlers} className="ydc-code-card ydc-3d-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Hash className="w-4 h-4 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-[var(--ydc-text)] truncate">
+                  {isRtl ? 'الوسوم الشائعة' : 'Popular Tags'}
+                </h3>
+              </div>
+              {selectedTag ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedTag('')}
+                  className="text-xs font-semibold text-[var(--ydc-accent-text)] hover:underline cursor-pointer"
+                >
+                  {isRtl ? 'الكل' : 'Reset'}
+                </button>
+              ) : null}
+            </div>
+
+            {popularTags.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {popularTags.map((item) => {
+                  const isActive = selectedTag.toLowerCase() === item.tag.toLowerCase();
+                  return (
+                    <button
+                      key={item.tag}
+                      type="button"
+                      onClick={() =>
+                        setSelectedTag((prev) =>
+                          prev.toLowerCase() === item.tag.toLowerCase() ? '' : item.tag,
+                        )
+                      }
+                      aria-pressed={isActive}
+                      className={`min-h-[32px] px-2.5 py-1 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                        isActive
+                          ? 'ydc-cta-gradient border-transparent shadow-[var(--ydc-glow-accent)]'
+                          : 'bg-[var(--ydc-bg)] border-[var(--ydc-border)] text-[var(--ydc-text-secondary)] hover:border-[var(--ydc-border-strong)] hover:text-[var(--ydc-text)]'
+                      }`}
+                    >
+                      <span>{item.tag}</span>
+                      <span className="text-[10px] opacity-75 tabular-nums-data">{item.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </section>
+
+          {/* 2. أحدث الأعضاء (New Members) */}
+          <section {...cardTiltHandlers} className="ydc-code-card ydc-3d-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <UsersRound className="w-4 h-4 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-[var(--ydc-text)] truncate">
+                  {isRtl ? 'أحدث الأعضاء' : 'New Members'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('members')}
+                className="text-xs font-semibold text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>{isRtl ? 'الأعضاء' : 'Directory'}</span>
+                <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="divide-y divide-[var(--ydc-border)]">
+              {newestMembers.map((member) => {
+                const displayName = isRtl ? member.nameAr : member.nameEn;
+                const roleLabel = isRtl ? member.roleTitleAr : member.roleTitleEn;
+                return (
+                  <button
+                    key={member.id}
+                    type="button"
+                    onClick={() => {
+                      if (member.origin === 'supabase-session' && onNavigatePath && member.handle) {
+                        onNavigatePath(`/u/${encodeURIComponent(member.handle)}`);
+                      } else {
+                        inspectMemberProfile(member.id, onNavigate);
+                      }
+                    }}
+                    className="w-full py-2.5 first:pt-1 last:pb-0 flex items-center gap-2.5 text-start group/member cursor-pointer"
+                  >
+                    <AuthorAvatar name={displayName} avatarUrl={member.avatarUrl} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs sm:text-[13px] font-bold text-[var(--ydc-text)] group-hover/member:text-[var(--ydc-accent-text)] truncate transition-colors">
+                        {displayName}
+                      </p>
+                      <p className="text-[11px] text-[var(--ydc-text-muted)] truncate">
+                        {roleLabel}
+                      </p>
+                    </div>
+                    <ArrowUpLeft className="w-3.5 h-3.5 text-[var(--ydc-text-muted)] shrink-0 opacity-70 group-hover/member:opacity-100" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 3. أفضل المنشورات هذا الأسبوع (Top Posts This Week) */}
+          <section {...cardTiltHandlers} className="ydc-code-card ydc-3d-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Flame className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-[var(--ydc-text)] truncate">
+                  {isRtl ? 'أفضل المنشورات هذا الأسبوع' : 'Top Posts This Week'}
+                </h3>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[var(--ydc-border)]">
+              {topPosts.map((post, index) => {
+                const author = membersById.get(post.authorId);
+                const authorName = author ? (isRtl ? author.nameAr : author.nameEn) : 'Yemen Devs';
+                const likesTotal = post.likesCount + (likedPostIds.has(post.id) ? 1 : 0);
+                const commentsTotal =
+                  post.commentsCount + (extraCommentsCountByPost.get(post.id) ?? 0);
+
+                return (
+                  <button
+                    key={post.id}
+                    type="button"
+                    onClick={() => {
+                      if (onNavigatePath) {
+                        onNavigatePath(`/posts/${encodeURIComponent(post.id)}`);
+                      } else {
+                        setActiveThreadPostId(post.id);
+                      }
+                    }}
+                    className="w-full py-3 first:pt-1 last:pb-0 text-start space-y-1.5 group/top cursor-pointer"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <span className="w-5 h-5 rounded-md bg-[var(--ydc-accent-soft)] text-[var(--ydc-accent-text)] text-[11px] font-extrabold tabular-nums-data flex items-center justify-center shrink-0 mt-0.5">
+                        {index + 1}
+                      </span>
+                      <p className="text-xs sm:text-[13px] font-bold text-[var(--ydc-text)] group-hover/top:text-[var(--ydc-accent-text)] leading-snug line-clamp-2 transition-colors">
+                        {stripCodeFromMarkdown(post.title)}
+                      </p>
+                    </div>
+                    <div className="ps-7 flex items-center justify-between gap-2 text-[11px] text-[var(--ydc-text-muted)]">
+                      <span className="truncate">{authorName}</span>
+                      <span className="inline-flex items-center gap-2.5 shrink-0 tabular-nums-data">
+                        <span className="inline-flex items-center gap-1">
+                          <Heart className="w-3 h-3" aria-hidden="true" />
+                          {likesTotal}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MessageSquare className="w-3 h-3" aria-hidden="true" />
+                          {commentsTotal}
+                        </span>
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 4. مشاريع ومختبر المطور (Visual Quick Highlights) */}
+          <section {...cardTiltHandlers} className="ydc-code-card ydc-3d-card rounded-2xl p-4 sm:p-5 space-y-4 group">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <FolderGit2 className="w-4 h-4 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
@@ -886,7 +1049,7 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                     ? 'محطة عمل هندسية تعرض بنية مشروع برمجي'
                     : 'Developer laptop showing system architecture and code'
                 }
-                aspectClass="aspect-[4/3]"
+                aspectClass="aspect-[16/9]"
               />
             </button>
 
@@ -896,69 +1059,21 @@ export const HomeFeedPage: React.FC<HomeFeedPageProps> = ({
                   key={proj.id}
                   type="button"
                   onClick={() => onNavigate('projects')}
-                  className="w-full py-3 first:pt-1 last:pb-0 flex items-center justify-between gap-2 text-start text-sm font-semibold text-[var(--ydc-text)] hover:text-[var(--ydc-accent-text)] transition-colors cursor-pointer"
+                  className="w-full py-2.5 first:pt-1 flex items-center justify-between gap-2 text-start text-xs sm:text-sm font-semibold text-[var(--ydc-text)] hover:text-[var(--ydc-accent-text)] transition-colors cursor-pointer"
                 >
-                  <span className="truncate">{proj.name}</span>
+                  <span className="truncate">{stripCodeFromMarkdown(proj.name)}</span>
                   <ArrowUpLeft className="w-3.5 h-3.5 text-[var(--ydc-text-muted)] shrink-0" aria-hidden="true" />
                 </button>
               ))}
-            </div>
-          </section>
-
-          {/* Card 2: Developer Lab & AI */}
-          <section className="ydc-code-card rounded-2xl p-4 sm:p-5 space-y-4 group">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Cpu className="w-4 h-4 text-[var(--ydc-accent-text)] shrink-0" aria-hidden="true" />
-                <h3 className="text-sm font-bold text-[var(--ydc-text)] truncate">
-                  {isRtl ? 'مختبر المطور والـ AI' : 'Developer Lab & AI'}
-                </h3>
-              </div>
               <button
                 type="button"
                 onClick={() => onNavigate('lab')}
-                className="text-xs font-semibold text-[var(--ydc-accent-text)] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                className="w-full pt-3 pb-0 flex items-center justify-between gap-2 text-start text-xs sm:text-sm font-semibold text-[var(--ydc-accent-text)] hover:underline cursor-pointer"
               >
-                <span>{isRtl ? 'المختبر' : 'Lab'}</span>
-                <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('lab')}
-              className="block w-full text-start cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
-              aria-label={isRtl ? 'فتح مختبر المطور' : 'Open developer lab'}
-            >
-              <ResilientMediaFrame
-                src={LAB_ATELIER_IMAGE}
-                alt={
-                  isRtl
-                    ? 'بيئة برمجة نظيفة وأدوات مختبر المطور'
-                    : 'Clean modern programming desk and developer tools'
-                }
-                aspectClass="aspect-[4/3]"
-              />
-            </button>
-
-            <div className="divide-y divide-[var(--ydc-border)]">
-              {labTools.slice(0, 2).map((tool) => (
-                <button
-                  key={tool.id}
-                  type="button"
-                  onClick={() => onNavigate('lab')}
-                  className="w-full py-3 first:pt-1 flex items-center justify-between gap-2 text-start text-sm font-semibold text-[var(--ydc-text)] hover:text-[var(--ydc-accent-text)] transition-colors cursor-pointer"
-                >
-                  <span className="truncate">{isRtl ? tool.nameAr : tool.nameEn}</span>
-                  <ArrowUpLeft className="w-3.5 h-3.5 text-[var(--ydc-text-muted)] shrink-0" aria-hidden="true" />
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => onNavigate('ai-updates')}
-                className="w-full pt-3 pb-0 flex items-center justify-between gap-2 text-start text-sm font-semibold text-[var(--ydc-accent-text)] hover:underline cursor-pointer"
-              >
-                <span>{isRtl ? 'رادار تحديثات الذكاء الاصطناعي' : 'AI & Tech Radar'}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Cpu className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{isRtl ? `مختبر المطور (${labTools.length} أداة)` : `Developer Lab (${labTools.length} tools)`}</span>
+                </span>
                 <ArrowUpLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </button>
             </div>

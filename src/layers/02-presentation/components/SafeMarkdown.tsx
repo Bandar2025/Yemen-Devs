@@ -1,15 +1,20 @@
 import React, { memo, useMemo } from 'react';
 import {
   parseMarkdownBlocks,
+  stripCodeFromMarkdown,
   type MarkdownInlineSpan,
 } from '../../08-domain';
 
 interface SafeMarkdownProps {
   readonly content: string;
   readonly className?: string;
+  readonly stripCode?: boolean;
 }
 
-function renderInlineSpans(spans: readonly MarkdownInlineSpan[]): React.ReactNode {
+function renderInlineSpans(
+  spans: readonly MarkdownInlineSpan[],
+  stripCode: boolean,
+): React.ReactNode {
   return spans.map((span, idx) => {
     switch (span.type) {
       case 'bold':
@@ -25,6 +30,9 @@ function renderInlineSpans(spans: readonly MarkdownInlineSpan[]): React.ReactNod
           </em>
         );
       case 'code':
+        if (stripCode) {
+          return <React.Fragment key={idx}>{span.content}</React.Fragment>;
+        }
         return (
           <code
             key={idx}
@@ -53,8 +61,15 @@ function renderInlineSpans(spans: readonly MarkdownInlineSpan[]): React.ReactNod
   });
 }
 
-const SafeMarkdownBase: React.FC<SafeMarkdownProps> = ({ content, className = '' }) => {
-  const blocks = useMemo(() => parseMarkdownBlocks(content || ''), [content]);
+const SafeMarkdownBase: React.FC<SafeMarkdownProps> = ({
+  content,
+  className = '',
+  stripCode = true,
+}) => {
+  const blocks = useMemo(() => {
+    const source = stripCode ? stripCodeFromMarkdown(content || '') : content || '';
+    return parseMarkdownBlocks(source);
+  }, [content, stripCode]);
 
   if (blocks.length === 0) return null;
 
@@ -66,20 +81,20 @@ const SafeMarkdownBase: React.FC<SafeMarkdownProps> = ({ content, className = ''
             if (block.level === 1) {
               return (
                 <h3 key={index} className="text-base sm:text-lg font-bold text-[var(--ydc-text)] pt-1">
-                  {renderInlineSpans(block.spans)}
+                  {renderInlineSpans(block.spans, stripCode)}
                 </h3>
               );
             }
             if (block.level === 2) {
               return (
                 <h4 key={index} className="text-sm sm:text-base font-bold text-[var(--ydc-text)] pt-1">
-                  {renderInlineSpans(block.spans)}
+                  {renderInlineSpans(block.spans, stripCode)}
                 </h4>
               );
             }
             return (
               <h5 key={index} className="text-sm font-semibold text-[var(--ydc-text)]">
-                {renderInlineSpans(block.spans)}
+                {renderInlineSpans(block.spans, stripCode)}
               </h5>
             );
           }
@@ -89,7 +104,7 @@ const SafeMarkdownBase: React.FC<SafeMarkdownProps> = ({ content, className = ''
                 key={index}
                 className="border-s-2 border-[var(--ydc-accent)] ps-3.5 py-1 text-[var(--ydc-text-muted)] bg-[var(--ydc-surface-muted)]/40 rounded-e-lg"
               >
-                {renderInlineSpans(block.spans)}
+                {renderInlineSpans(block.spans, stripCode)}
               </blockquote>
             );
           case 'list-item':
@@ -97,14 +112,15 @@ const SafeMarkdownBase: React.FC<SafeMarkdownProps> = ({ content, className = ''
               <div key={index} className="flex items-start gap-2 ps-1">
                 <span
                   aria-hidden="true"
-                  className="text-xs font-mono-tabular text-[var(--ydc-accent-text)] pt-1 shrink-0"
+                  className="text-xs font-semibold text-[var(--ydc-accent-text)] pt-1 shrink-0"
                 >
                   {block.ordered ? `${block.index}.` : '•'}
                 </span>
-                <p className="min-w-0 flex-1">{renderInlineSpans(block.spans)}</p>
+                <p className="min-w-0 flex-1">{renderInlineSpans(block.spans, stripCode)}</p>
               </div>
             );
           case 'code-block':
+            if (stripCode) return null;
             return (
               <pre
                 key={index}
@@ -125,7 +141,7 @@ const SafeMarkdownBase: React.FC<SafeMarkdownProps> = ({ content, className = ''
           default:
             return (
               <p key={index} className="break-words">
-                {renderInlineSpans(block.spans)}
+                {renderInlineSpans(block.spans, stripCode)}
               </p>
             );
         }
@@ -136,3 +152,4 @@ const SafeMarkdownBase: React.FC<SafeMarkdownProps> = ({ content, className = ''
 
 export const SafeMarkdown = memo(SafeMarkdownBase);
 SafeMarkdown.displayName = 'SafeMarkdown';
+

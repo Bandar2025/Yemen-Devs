@@ -377,7 +377,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                                     : 'Yemen Devs'
                                 }`
                               : entry.kind === 'project'
-                                ? entry.item.stack.slice(0, 3).join(' · ')
+                                ? isRtl
+                                  ? entry.item.summaryAr
+                                  : entry.item.summaryEn
                                 : `@${entry.item.handle} · ${
                                     isRtl ? entry.item.roleTitleAr : entry.item.roleTitleEn
                                   }`}

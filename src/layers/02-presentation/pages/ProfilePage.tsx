@@ -233,10 +233,6 @@ export const ProfilePage: React.FC<{
               <p className="text-sm text-[var(--ydc-text-secondary)] max-w-2xl leading-[1.7]">
                 {isRtl ? member.bioAr : member.bioEn}
               </p>
-
-              <p className="pt-1 text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words" dir="ltr">
-                {member.skills.join(' · ')}
-              </p>
             </div>
           </div>
 
@@ -315,9 +311,6 @@ export const ProfilePage: React.FC<{
                 <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">{proj.name}</h3>
                 <p className="text-sm text-[var(--ydc-text-secondary)] leading-[1.7]">
                   {isRtl ? proj.summaryAr : proj.summaryEn}
-                </p>
-                <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)]" dir="ltr">
-                  {proj.stack.join(' · ')}
                 </p>
               </Card>
             ))}
@@ -495,9 +488,6 @@ export const ProfilePage: React.FC<{
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1">
                       <h4 className="text-base font-bold text-[var(--ydc-text)]">{note.title}</h4>
-                      <p className="text-[11px] font-mono text-[var(--ydc-text-muted)]">
-                        {note.tags.join(' · ')}
-                      </p>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -505,7 +495,7 @@ export const ProfilePage: React.FC<{
                         type="button"
                         onClick={() => exportNoteAsMarkdown(note.title, note.content, note.tags)}
                         title={isRtl ? 'تصدير Markdown' : 'Export Markdown'}
-                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[var(--ydc-border)] text-xs text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] inline-flex items-center gap-1 cursor-pointer"
+                        className="min-h-[38px] px-2.5 py-1 rounded-xl border border-[var(--ydc-border)] text-xs text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>.md</span>

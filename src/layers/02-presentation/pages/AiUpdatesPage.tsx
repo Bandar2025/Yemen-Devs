@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Bookmark, Cpu, Sparkles } from 'lucide-react';
 import { useCommunityState } from '../../04-ui-state';
 import { Card, EmptyState, PageHeader, SegmentedTabs } from '../../03-design-system';
-import type { AiUpdateImpact } from '../../08-domain';
+import { stripCodeFromMarkdown, type AiUpdateImpact } from '../../08-domain';
 
 export const AiUpdatesPage: React.FC = () => {
   const { isRtl, useCases, aiUpdates, globalSearch, bookmarkedIds, toggleBookmark } =
@@ -80,7 +80,7 @@ export const AiUpdatesPage: React.FC = () => {
                     type="button"
                     onClick={() => toggleBookmark(item.id)}
                     aria-pressed={saved}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`min-h-[42px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       saved
                         ? 'bg-[var(--ydc-accent-soft)] text-[var(--ydc-accent-text)]'
                         : 'text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)]'
@@ -91,8 +91,8 @@ export const AiUpdatesPage: React.FC = () => {
                   </button>
                 </div>
 
-                <h3 className="text-base sm:text-lg font-bold text-[var(--ydc-text)] leading-snug">
-                  {isRtl ? item.titleAr : item.titleEn}
+                <h3 className="text-[1.0625rem] sm:text-lg font-extrabold tracking-tight text-[var(--ydc-text)] leading-snug">
+                  {stripCodeFromMarkdown(isRtl ? item.titleAr : item.titleEn)}
                 </h3>
 
                 <div className="rounded-xl bg-[var(--ydc-bg)] border border-[var(--ydc-border)] p-4 flex items-start gap-2.5">
@@ -101,13 +101,9 @@ export const AiUpdatesPage: React.FC = () => {
                     <span className="font-semibold text-[var(--ydc-text)]">
                       {isRtl ? 'الخلاصة الهندسية: ' : 'Engineering takeaway: '}
                     </span>
-                    {isRtl ? item.takeawayAr : item.takeawayEn}
+                    {stripCodeFromMarkdown(isRtl ? item.takeawayAr : item.takeawayEn)}
                   </p>
                 </div>
-
-                <p className="text-xs font-mono-tabular text-[var(--ydc-text-muted)]">
-                  {item.tags.map((t) => `#${t}`).join(' · ')}
-                </p>
               </Card>
             );
           })}

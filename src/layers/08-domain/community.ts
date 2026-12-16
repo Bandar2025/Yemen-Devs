@@ -1,7 +1,7 @@
 import type { DataOrigin } from './navigation';
 
 export type PostKind = 'feed' | 'discussion' | 'question';
-export type FeedSortTab = 'latest' | 'following' | 'active';
+export type FeedSortTab = 'all' | 'latest' | 'following' | 'active' | 'questions' | 'projects';
 export type QuestionStatus = 'open' | 'solved' | 'needs-info';
 export type ProjectMaturity = 'open-source' | 'prototype' | 'active-dev';
 export type ToolLicense = 'open-source' | 'free-tier' | 'cloud';
@@ -15,6 +15,7 @@ export interface MemberProfile {
   readonly handle: string;
   readonly nameAr: string;
   readonly nameEn: string;
+  readonly avatarUrl?: string | null;
   readonly roleTitleAr: string;
   readonly roleTitleEn: string;
   readonly cityAr: string;

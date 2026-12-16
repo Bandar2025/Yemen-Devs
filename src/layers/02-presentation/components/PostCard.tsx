@@ -8,17 +8,18 @@ import {
   MessageSquare,
   Share2,
 } from 'lucide-react';
-import { AuthorAvatar } from '../../03-design-system';
+import { AuthorAvatar, usePointerTilt3D } from '../../03-design-system';
 import { useCommunityState } from '../../04-ui-state';
-import type { CommunityPost, RouteId } from '../../08-domain';
+import { stripCodeFromMarkdown, type CommunityPost, type RouteId } from '../../08-domain';
 import { SafeMarkdown } from './SafeMarkdown';
 
 interface PostCardProps {
   readonly post: CommunityPost;
   readonly onNavigate: (id: RouteId) => void;
+  readonly onNavigatePath?: (path: string) => void;
 }
 
-const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
+const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate, onNavigatePath }) => {
   const {
     isRtl,
     membersById,
@@ -29,14 +30,16 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
     setActiveThreadPostId,
     extraCommentsCountByPost,
     inspectMemberProfile,
-    setGlobalSearch,
     notifyToast,
   } = useCommunityState();
 
+  const tiltHandlers = usePointerTilt3D<HTMLElement>();
   const [expanded, setExpanded] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const shareMenuRef = useRef<HTMLDivElement | null>(null);
+  const cleanTitle = stripCodeFromMarkdown(post.title);
+  const cleanExcerpt = stripCodeFromMarkdown(post.excerpt);
 
   const author = membersById.get(post.authorId);
   const authorName = author
@@ -46,16 +49,24 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
     : isRtl
       ? 'عضو المجتمع'
       : 'Community Member';
+  const authorRole = author
+    ? isRtl
+      ? author.roleTitleAr
+      : author.roleTitleEn
+    : isRtl
+      ? 'مطور'
+      : 'Developer';
 
   const isLiked = likedPostIds.has(post.id);
   const isSaved = bookmarkedIds.has(post.id);
   const totalLikes = post.likesCount + (isLiked ? 1 : 0);
   const totalComments = post.commentsCount + (extraCommentsCountByPost.get(post.id) ?? 0);
 
+  const postPath = `/posts/${encodeURIComponent(post.id)}`;
   const shareUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/?post=${encodeURIComponent(post.id)}`
-      : `/?post=${encodeURIComponent(post.id)}`;
+      ? `${window.location.origin}${postPath}`
+      : postPath;
 
   const canNativeShare =
     typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -120,8 +131,8 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
     if (!canNativeShare) return;
     try {
       await navigator.share({
-        title: post.title,
-        text: post.excerpt,
+        title: cleanTitle,
+        text: cleanExcerpt,
         url: shareUrl,
       });
       setShareOpen(false);
@@ -132,12 +143,15 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
     }
   };
 
-  const xShareHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(post.title)}&url=${encodeURIComponent(shareUrl)}`;
+  const xShareHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(cleanTitle)}&url=${encodeURIComponent(shareUrl)}`;
   const linkedInShareHref = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`;
-  const whatsAppShareHref = `https://wa.me/?text=${encodeURIComponent(`${post.title}\n${shareUrl}`)}`;
+  const whatsAppShareHref = `https://wa.me/?text=${encodeURIComponent(`${cleanTitle}\n${shareUrl}`)}`;
 
   return (
-    <article className="ydc-code-card rounded-2xl p-4 sm:p-5 lg:p-6 space-y-3 sm:space-y-4 group">
+    <article
+      {...tiltHandlers}
+      className="ydc-code-card ydc-3d-card rounded-2xl p-4 sm:p-5 lg:p-6 space-y-3 sm:space-y-4 group"
+    >
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <button
           type="button"
@@ -145,7 +159,7 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
           aria-label={authorName}
           className="shrink-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--ydc-accent)]"
         >
-          <AuthorAvatar name={authorName} size="md" />
+          <AuthorAvatar name={authorName} avatarUrl={author?.avatarUrl} size="md" />
         </button>
 
         <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-start">
@@ -159,6 +173,12 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
           <span aria-hidden="true" className="text-[var(--ydc-text-muted)] text-xs">
             ·
           </span>
+          <span className="text-[11px] sm:text-xs font-medium text-[var(--ydc-accent-text)] truncate max-w-[160px] sm:max-w-none">
+            {authorRole}
+          </span>
+          <span aria-hidden="true" className="text-[var(--ydc-text-muted)] text-xs">
+            ·
+          </span>
           <span className="text-[11px] sm:text-xs text-[var(--ydc-text-muted)] whitespace-nowrap">
             {isRtl ? post.createdAtLabelAr : post.createdAtLabelEn}
           </span>
@@ -166,15 +186,25 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
       </div>
 
       <div className="space-y-2 text-start">
-        <h2 className="text-base sm:text-lg lg:text-[1.1875rem] font-bold leading-snug text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200">
-          {post.title}
+        <h2 className="text-[1.0625rem] sm:text-lg lg:text-[1.25rem] font-extrabold tracking-tight leading-snug text-[var(--ydc-text)] group-hover:text-[var(--ydc-accent-text)] transition-colors duration-200">
+          {onNavigatePath ? (
+            <button
+              type="button"
+              onClick={() => onNavigatePath(postPath)}
+              className="text-start hover:underline cursor-pointer"
+            >
+              {cleanTitle}
+            </button>
+          ) : (
+            cleanTitle
+          )}
         </h2>
 
         {expanded ? (
-          <SafeMarkdown content={post.body} />
+          <SafeMarkdown content={post.body} stripCode />
         ) : (
           <p className="ydc-body-text text-sm sm:text-[0.90625rem] text-[var(--ydc-text-secondary)]">
-            {post.excerpt}
+            {cleanExcerpt}
           </p>
         )}
 
@@ -195,23 +225,6 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
         ) : null}
       </div>
 
-      {post.tags.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs text-[var(--ydc-text-muted)]">
-          {post.tags.map((tag, index) => (
-            <React.Fragment key={tag}>
-              {index > 0 ? <span aria-hidden="true">·</span> : null}
-              <button
-                type="button"
-                onClick={() => setGlobalSearch(tag)}
-                className="font-mono-tabular hover:text-[var(--ydc-accent-text)] hover:underline cursor-pointer"
-              >
-                #{tag}
-              </button>
-            </React.Fragment>
-          ))}
-        </div>
-      ) : null}
-
       <div className="pt-3 border-t border-[var(--ydc-border)] flex items-center justify-between gap-1.5 sm:gap-2">
         <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
           <button
@@ -219,14 +232,14 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
             onClick={() => toggleLikePost(post.id)}
             aria-pressed={isLiked}
             aria-label={isRtl ? `إعجاب (${totalLikes})` : `Like (${totalLikes})`}
-            className={`min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 py-1 rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-[background-color,color,box-shadow] duration-150 cursor-pointer ${
+            className={`min-h-[42px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-[background-color,color,box-shadow] duration-150 cursor-pointer ${
               isLiked
                 ? 'bg-[var(--ydc-accent-soft)] text-[var(--ydc-accent-text)] shadow-[var(--ydc-glow-accent)]'
                 : 'text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)]'
             }`}
           >
             <Heart
-              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isLiked ? 'fill-current' : ''}`}
+              className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`}
               aria-hidden="true"
             />
             <span className="tabular-nums-data">{totalLikes}</span>
@@ -237,9 +250,9 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
             type="button"
             onClick={() => setActiveThreadPostId(post.id)}
             aria-label={isRtl ? `التعليقات (${totalComments})` : `Comments (${totalComments})`}
-            className="min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 py-1 rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)] whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
+            className="min-h-[42px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)] whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
           >
-            <MessageSquare className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+            <MessageSquare className="w-4 h-4" aria-hidden="true" />
             <span className="tabular-nums-data">{totalComments}</span>
             <span className="hidden sm:inline">{isRtl ? 'تعليق' : 'Comments'}</span>
           </button>
@@ -252,7 +265,7 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
             aria-expanded={shareOpen}
             aria-haspopup="menu"
             aria-label={isRtl ? 'مشاركة المنشور' : 'Share post'}
-            className={`min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 py-1 rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
+            className={`min-h-[42px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
               shareOpen || copiedLink
                 ? 'bg-[var(--ydc-accent-soft)] text-[var(--ydc-accent-text)]'
                 : 'text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)]'
@@ -278,7 +291,7 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
             <div
               role="menu"
               aria-label={isRtl ? 'خيارات مشاركة المنشور' : 'Post share options'}
-              className="absolute bottom-full end-0 mb-2 w-56 sm:w-60 rounded-2xl ydc-elevated-surface border border-[var(--ydc-border-strong)] p-1.5 z-30 space-y-0.5 text-start"
+              className="absolute bottom-full end-0 mb-2 w-56 sm:w-60 max-w-[calc(100vw-2.5rem)] rounded-2xl ydc-elevated-surface border border-[var(--ydc-border-strong)] p-1.5 z-30 space-y-0.5 text-start"
             >
               <button
                 type="button"
@@ -356,14 +369,14 @@ const PostCardBase: React.FC<PostCardProps> = ({ post, onNavigate }) => {
             onClick={() => toggleBookmark(post.id)}
             aria-pressed={isSaved}
             aria-label={isSaved ? (isRtl ? 'إزالة الحفظ' : 'Remove bookmark') : isRtl ? 'حفظ' : 'Save'}
-            className={`min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 py-1 rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
+            className={`min-h-[42px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
               isSaved
                 ? 'bg-[var(--ydc-surface-muted)] text-[var(--ydc-text)]'
                 : 'text-[var(--ydc-text-secondary)] hover:bg-[var(--ydc-surface-muted)] hover:text-[var(--ydc-text)]'
             }`}
           >
             <Bookmark
-              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isSaved ? 'fill-current text-[var(--ydc-accent-text)]' : ''}`}
+              className={`w-4 h-4 ${isSaved ? 'fill-current text-[var(--ydc-accent-text)]' : ''}`}
               aria-hidden="true"
             />
             <span>{isSaved ? (isRtl ? 'محفوظ' : 'Saved') : isRtl ? 'حفظ' : 'Save'}</span>

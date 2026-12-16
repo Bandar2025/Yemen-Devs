@@ -14,7 +14,7 @@ import {
   StatusLabel,
   Textarea,
 } from '../../03-design-system';
-import type { QuestionStatus, RouteId } from '../../08-domain';
+import { stripCodeFromMarkdown, type QuestionStatus, type RouteId } from '../../08-domain';
 import { SafeMarkdown } from '../components/SafeMarkdown';
 
 interface QuestionsPageProps {
@@ -274,16 +274,13 @@ export const QuestionsPage: React.FC<QuestionsPageProps> = ({
               <Card key={q.id} as="article" interactive className="min-w-0 space-y-3 p-4 sm:p-5 lg:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {renderStatusLabel(q.questionStatus)}
-                  {q.environmentStack ? (
-                    <span className="text-[11px] sm:text-xs font-mono-tabular text-[var(--ydc-text-muted)] break-words">
-                      {q.environmentStack}
-                    </span>
-                  ) : null}
                 </div>
 
                 <div className="space-y-1.5">
-                  <h3 className="text-base sm:text-[17px] font-bold text-[var(--ydc-text)] leading-snug">{q.title}</h3>
-                  <SafeMarkdown content={q.excerpt} className="text-sm" />
+                  <h3 className="text-[1.0625rem] sm:text-lg font-extrabold tracking-tight text-[var(--ydc-text)] leading-snug">
+                    {stripCodeFromMarkdown(q.title)}
+                  </h3>
+                  <SafeMarkdown content={q.excerpt} stripCode className="text-sm" />
                 </div>
 
                 {accepted ? (
@@ -291,7 +288,7 @@ export const QuestionsPage: React.FC<QuestionsPageProps> = ({
                     <span className="font-semibold">
                       {isRtl ? 'ملخص الحل المعتمد: ' : 'Accepted solution: '}
                     </span>
-                    <span>{accepted.body}</span>
+                    <span>{stripCodeFromMarkdown(accepted.body)}</span>
                   </div>
                 ) : null}
 
